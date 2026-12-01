@@ -35,6 +35,10 @@ core  ←  infra  ←  core-service  ←  runtime / channel / event  ←  src/
 - `runtime` 与 `channel` 与 `event` 互不依赖，都只向下依赖 `core` / `infra`；
 - `core-service` 是工单与路由的内核：它不依赖 `runtime` / `channel` / `event`，
   通道与执行者都是它的客户端（`tests/architecture/packages.test.ts` 兜底）；
+- `core-service` 自带可执行入口 `ra-core`（`bin/ra-core.js` → `dist/cli.js`），
+  可以脱离 router-agent 单独安装运行：配置读自己的 `<home>/core.yaml`，
+  不碰宿主的 `AppConfig`；宿主内的 `ra core serve` 与它共用同一段装配逻辑
+  （`packages/core-service/src/serve.ts`）。
 - 适配器需要的配置形状放在 `packages/core/src/config.ts`（`RuntimeConfigView` / `ChannelConfigView` /
   `ServiceConfig`），宿主 `AppConfig` 结构上兼容，适配器不再直接 import 宿主配置。
 

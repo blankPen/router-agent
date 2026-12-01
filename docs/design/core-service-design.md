@@ -606,7 +606,9 @@ spec 与 `routeVerdict` 是纯函数（留服务），模型给的概率答案�
 
 ## 10. 分阶段落地
 
-> 状态（第一轮实施后）：阶段 0、1、2 已落地；阶段 3 未做。
+> 状态（第二轮实施后）：阶段 0、1、2 已落地；阶段 3 完成了「独立发布」的一半 ——
+> `packages/core-service` 自带可执行入口 `ra-core`，可以脱离 router-agent 单独安装运行；
+> 研判外置（DecisionWorker）与附件走服务存储仍未做。
 > 落点：`packages/core-service`（含 Store / Engine / 研判 / 路由 / HTTP 出口 / HTTP 客户端）、
 > `packages/core/src/protocol.ts`（契约）、`src/core-bridge/*`（三条桥接）、
 > `src/cli/core-serve.ts`（`ra core serve`）、`src/web/client/fields.ts`（「核心服务」配置组）、
@@ -644,6 +646,9 @@ spec 与 `routeVerdict` 是纯函数（留服务），模型给的概率答案�
 
 - 研判包成 DecisionWorker（HTTP）；服务加决策队列。
 - 服务独立发布（独立仓 / 独立 npm 包 / 容器），宿主只留 client + 桥接。
+  **已做一半**：`@router-agent/core-service` 带 `bin: ra-core`，装上就能 `ra-core serve`；
+  配置读服务自己的 `<home>/core.yaml`，与宿主的 `AppConfig` 无关（落点：
+  `packages/core-service/src/{cli,serve,file-logger}.ts`）。
 - 附件改走服务存储 + `GET /v1/attachments/:id`，支持跨机执行者。
 
 ---

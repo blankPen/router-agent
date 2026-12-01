@@ -304,6 +304,35 @@ ra config edit                                   # 用 $EDITOR 编辑全文
 
 全局选项 `--home <dir>` 可切换状态目录（测试与多实例用）。上报协议与字段细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#上报协议)。
 
+## 单独跑核心服务
+
+核心服务（工单 + 路由内核）可以脱离 router-agent 单独安装、单独跑：
+
+```bash
+npm install -g @router-agent/core-service
+ra-core serve --home ~/.router-agent-core
+```
+
+它只认一种协议：JSON 进 JSON 出。消息从 `POST /v1/messages` 进，活从 `GET /v1/executors/queue` 领，上报从 `POST /v1/reports` 回。通道与执行者都是它的客户端，谁在哪儿跑都不影响它。
+
+配置放在 `<home>/core.yaml`：
+
+```yaml
+token: <访问令牌>        # 可选；设了之后所有 /v1 请求都要带 Authorization: Bearer
+host: 127.0.0.1         # 可选，默认只听回环
+port: 8787              # 可选，默认 8787
+service:
+  projects:
+    - name: router-agent
+      repo: /repos/router-agent
+      baseBranch: main
+  bindings:
+    - conversationId: oc_xxx
+      project: router-agent
+```
+
+事件日志落在 `<home>/logs/core-service.log`（一行一个 JSON）。宿主要连它，在 `config.yaml` 里写 `core.baseUrl` 与 `core.token`，或在面板「核心服务」分组里填；同一台机器上也可以用 `ra core serve` 起同一个服务，配置直接折算宿主那份。
+
 ## 开发
 
 ```bash

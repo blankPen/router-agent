@@ -254,8 +254,38 @@ Every field, the `ra config set` allowlist, runtime options, environment variabl
 | `ra reply` | Worker-side delivery: state, summary, text / images / PR / doc / choices; falls back to `state.json` when the service is unreachable |
 | `ra report` | Deprecated alias of `ra reply`; same arguments |
 | `ra doc` | Worker-side Feishu doc creation; put the returned link in `--reply` for long results |
+| `ra core serve [--port <port>]` | Start the core service on its own (ticket + routing kernel, plain HTTP, `127.0.0.1:8787` by default) |
 
 The global option `--home <dir>` switches the state directory (for tests and multiple instances). The reporting protocol and field details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#上报协议) (Chinese).
+
+## Running the core service on its own
+
+The core service (ticket + routing kernel) installs and runs without router-agent:
+
+```bash
+npm install -g @router-agent/core-service
+ra-core serve --home ~/.router-agent-core
+```
+
+It speaks one protocol: JSON in, JSON out. Messages arrive at `POST /v1/messages`, work is picked up from `GET /v1/executors/queue`, reports go back to `POST /v1/reports`. Channels and executors are its clients; where they run does not matter.
+
+Its configuration lives in `<home>/core.yaml`:
+
+```yaml
+token: <access token>      # optional; when set, every /v1 request needs Authorization: Bearer
+host: 127.0.0.1           # optional, loopback by default
+port: 8787                # optional, 8787 by default
+service:
+  projects:
+    - name: router-agent
+      repo: /repos/router-agent
+      baseBranch: main
+  bindings:
+    - conversationId: oc_xxx
+      project: router-agent
+```
+
+Event logs land in `<home>/logs/core-service.log` (one JSON object per line). To point the host at it, set `core.baseUrl` and `core.token` in `config.yaml` or fill the 「核心服务」 group in the web panel; on the same machine `ra core serve` starts the very same service with the host configuration folded in.
 
 ## Development
 
