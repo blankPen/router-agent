@@ -154,6 +154,21 @@ describe('核心服务 HTTP 出口', () => {
       expect(detail?.ticket.stage).toBe('running')
     })
 
+    it('领单后回填的运行时句柄能被查到', async () => {
+      await client.ingestMessage(message())
+      await client.registerExecutor({ id: 'local-claude', labels: ['code'] })
+      const work = await client.pollWork('local-claude')
+      const assignment = await client.claimWork({
+        executorId: 'local-claude',
+        ticketId: work[0]!.ticketId,
+        handle: '',
+        workdir: '',
+      })
+      await client.updateAssignment(assignment.id, { handle: 'term-1', workdir: '/tmp/w' })
+      const detail = await client.getTicket(work[0]!.ticketId)
+      expect(detail?.assignment?.handle).toBe('term-1')
+    })
+
     it('上报完成后工单进入审核中', async () => {
       await client.ingestMessage(message())
       await client.registerExecutor({ id: 'local-claude', labels: ['code'] })

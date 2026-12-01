@@ -14,6 +14,8 @@ import { FeishuBotAdmin } from '@router-agent/channel-feishu'
 import type { IdentityStatusView } from '@router-agent/channel-feishu'
 import { ReportRejectedError } from '#runtime/evidence-gate.js'
 import type { ChannelAdmin } from '#channel/port.js'
+import type { CoreClient } from '#core/protocol.js'
+import { defaultServiceConfig, type ServiceConfig } from '@router-agent/core-service/config.js'
 
 function call(server: ApiServer, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
@@ -1082,6 +1084,88 @@ describe('API 异常日志', () => {
       expect(entry?.extra?.message).toBeTruthy()
     } finally {
       await extra.close()
+      store.close()
+    }
+  })
+})
+
+describe('核心服务桥接 API', () => {
+  const serviceConfig: ServiceConfig = {
+    ...defaultServiceConfig(),
+    projects: [{ name: 'router-agent', repo: '/repos/router-agent', baseBranch: 'main' }],
+    bindings: [{ conversationId: 'oc_dev', project: 'router-agent' }],
+  }
+  // 只实现面板用到的几个读接口；其余方法走不到，保持未定义。
+  const stubCore = {
+    transport: 'http' as const,
+    getConfig: async () => serviceConfig,
+    updateConfig: async (next: ServiceConfig) => next,
+    listExecutors: async () => [{ id: 'local-claude', labels: ['code'], maxConcurrency: 1, phase: 'idle', activeTickets: [] }],
+    listTickets: async () => [],
+    getTicket: async () => null,
+  } as unknown as CoreClient
+
+  async function start(core?: CoreClient): Promise<{ server: ApiServer; store: Store }> {
+    const store = new Store(':memory:')
+    const engine = new Engine({ store, policy: policyOf(defaultConfig()), clock: { now: () => '2026-11-06T10:00:00.000Z' } })
+    const server = await createApiServer({ engine, store, config: defaultConfig(), ...(core ? { core } : {}) })
+    return { server, store }
+  }
+
+  it('配置了核心服务时状态接口返回接入方式、配置与执行者', async () => {
+    const { server, store } = await start(stubCore)
+    try {
+      const res = await call(server, 'GET', '/api/core/status')
+      expect(res.status).toBe(200)
+      expect(res.json.transport).toBe('http')
+      expect(res.json.config.projects[0].name).toBe('router-agent')
+      expect(res.json.executors[0].id).toBe('local-claude')
+    } finally {
+      await server.close()
+      store.close()
+    }
+  })
+
+  it('没配核心服务时核心接口统一返回 core-not-configured', async () => {
+    const { server, store } = await start()
+    try {
+      const res = await call(server, 'GET', '/api/core/status')
+      expect(res.status).toBe(404)
+      expect(res.json.error).toBe('core-not-configured')
+    } finally {
+      await server.close()
+      store.close()
+    }
+  })
+
+  it('保存核心配置只合入传入字段，保留服务自己的项目清单', async () => {
+    const { server, store } = await start(stubCore)
+    try {
+      const res = await call(server, 'PUT', '/api/core/config', { routing: { assign: 'manual' } })
+      expect(res.status).toBe(200)
+      expect(res.json.config.projects).toHaveLength(1)
+      expect(res.json.config.routing.assign).toBe('manual')
+    } finally {
+      await server.close()
+      store.close()
+    }
+  })
+
+  it('工单列表接口把 stage 与数量上限透传给服务', async () => {
+    const seen: unknown[] = []
+    const { server, store } = await start({
+      ...stubCore,
+      listTickets: async (filter?: unknown) => {
+        seen.push(filter)
+        return [{ id: 'tk-1', stage: 'running', title: '改超时' }]
+      },
+    } as unknown as CoreClient)
+    try {
+      const res = await call(server, 'GET', '/api/core/tickets?stage=running&limit=5')
+      expect(res.json.tickets[0].id).toBe('tk-1')
+      expect(seen[0]).toEqual({ stage: 'running', limit: 5 })
+    } finally {
+      await server.close()
       store.close()
     }
   })
