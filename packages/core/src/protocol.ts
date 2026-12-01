@@ -7,6 +7,7 @@
 
 import type { Assignment, Input, InputKind, Mandate, Report, ReportState, Ticket } from './model.js'
 import type { ReplyBlock } from './reply.js'
+import type { ServiceConfig } from './config.js'
 
 /* ------------------------------------------------------------------ 入站 */
 
@@ -128,6 +129,8 @@ export interface ExecutorInfo {
 export interface WorkItem {
   assignmentId: string
   ticketId: string
+  /** 工单本体；执行者据此建工作副本、回报进展。 */
+  ticket: Ticket
   title: string
   /** 授权范围：这份工作允许做什么。 */
   scope: string
@@ -198,6 +201,18 @@ export function normalizeReportPayload(raw: unknown): ReportPayload {
     ackedInputs: Array.isArray(doc.ackedInputs) ? doc.ackedInputs.filter((id): id is string => typeof id === 'string') : [],
     ...(typeof doc.updatedAt === 'string' ? { updatedAt: doc.updatedAt } : {}),
   }
+}
+
+/** 服务侧记下的执行者状态。 */
+export interface ExecutorRecord {
+  id: string
+  labels: string[]
+  runtimeId?: string
+  maxConcurrency: number
+  phase: string
+  activeTickets: string[]
+  lastActivityAt?: string
+  lastSeenAt: string
 }
 
 /** 执行者心跳：服务靠它判断执行者是否还活着。 */
@@ -314,10 +329,27 @@ export interface OutboxClient {
 /** 执行：执行者用。 */
 export interface ExecutionClient {
   registerExecutor(info: ExecutorInfo): Promise<void>
+  /** 当前登记的执行者。 */
+  listExecutors(): Promise<ExecutorRecord[]>
   pollWork(executorId: string, opts?: { waitMs?: number }): Promise<WorkItem[]>
+  /** 领单：把工单绑到这个执行者名下并开出派工记录。 */
+  claimWork(input: { executorId: string; ticketId: string; handle: string; workdir: string }): Promise<Assignment>
+  /** 领单后回填运行时句柄与工作目录；句柄拿到前先占位。 */
+  updateAssignment(assignmentId: string, update: { handle: string; workdir: string }): Promise<void>
   ackInputs(assignmentId: string, inputIds: string[]): Promise<void>
   report(payload: ReportPayload): Promise<void>
   heartbeat(payload: HeartbeatPayload): Promise<void>
+}
+
+/**
+ * 配置：面板与 CLI 用。
+ *
+ * 服务配置（项目清单、会话绑定、路由规则）也是跨进程契约的一部分，
+ * 所以它的形状放在 core 包里，客户端接口才能引用它。
+ */
+export interface ConfigClient {
+  getConfig(): Promise<ServiceConfig>
+  updateConfig(config: ServiceConfig): Promise<ServiceConfig>
 }
 
 /**
@@ -326,7 +358,7 @@ export interface ExecutionClient {
  * 宿主只通过它访问工单状态：`LocalCoreClient` 进程内直连，`HttpCoreClient` 走网络。
  * 两种实现必须对同一组操作给出相同结果 —— 这是本仓库的核心契约测试。
  */
-export interface CoreClient extends MessageClient, TicketClient, OutboxClient, ExecutionClient {
+export interface CoreClient extends MessageClient, TicketClient, OutboxClient, ExecutionClient, ConfigClient {
   /** 底层实现的名字，写进日志便于排查「到底走的是本地还是远程」。 */
   readonly transport: 'local' | 'http'
 }

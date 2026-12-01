@@ -310,13 +310,14 @@ export class Engine {
     return trigger.id
   }
 
-  startAssignment(ticketId: string, opts: { runtimeId: string; handle: string; workdir: string }): Assignment {
+  startAssignment(ticketId: string, opts: { runtimeId: string; handle: string; workdir: string; executorId?: string }): Assignment {
     this.requireTicket(ticketId)
     const now = this.clock.now()
     const assignment: Assignment = {
       id: this.ids.next('as'),
       ticketId,
       runtimeId: opts.runtimeId,
+      ...(opts.executorId ? { executorId: opts.executorId } : {}),
       handle: opts.handle,
       workdir: opts.workdir,
       status: 'pending',

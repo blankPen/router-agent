@@ -13,6 +13,7 @@ import type { ProjectScanPort } from './project-scan.js'
 import type { ChannelAdmin } from '#channel/port.js'
 import type { ChannelRegistry } from '#channel/registry.js'
 import type { Ticket } from '#core/model.js'
+import type { CoreClient } from '#core/protocol.js'
 import { noopSink, type EventSink } from '#core/events.js'
 import { noopLogger, errorMessage, type Logger } from '#infra/logger.js'
 import type { IdentityStatusView } from '@router-agent/channel-feishu'
@@ -187,6 +188,8 @@ export interface ApiServerOptions {
   logAssistant?: LogAssistantPort
   /** 排查结果一键上报 GitHub issue；缺省时端点返回 404。 */
   issueReporter?: IssueReporter
+  /** 核心服务客户端；缺省时 `/api/core/*` 返回 404。 */
+  core?: CoreClient
   /** 请求级异常与配置写入失败的日志出口。 */
   logger?: Logger
   /** 当前进程加载的插件元数据；启动时由 CLI 注入，面板据此展示自定义运行时/通道。 */

@@ -87,7 +87,23 @@ export interface OutboxItem {
   blocks?: ReplyBlock[]
 }
 
+/** 执行者注册表里的一行：谁在跑活、能接什么标签的活。 */
+export interface ExecutorRow {
+  id: string
+  labels: string[]
+  runtimeId?: string
+  maxConcurrency: number
+  capabilities: Record<string, unknown>
+  phase: string
+  activeTickets: string[]
+  lastActivityAt?: string
+  lastSeenAt: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface EffectItem {
+
   id: string
   key: string
   kind: string
@@ -252,6 +268,10 @@ CREATE TABLE IF NOT EXISTS tickets (
   pr_number INTEGER NOT NULL DEFAULT 0,
   pr_url TEXT NOT NULL DEFAULT '',
   pr_state TEXT NOT NULL DEFAULT 'none',
+  conversation_id TEXT,
+  project TEXT,
+  executor_id TEXT,
+  executor_labels TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   closed_at TEXT
@@ -356,6 +376,7 @@ CREATE TABLE IF NOT EXISTS assignments (
   id TEXT PRIMARY KEY,
   ticket_id TEXT NOT NULL,
   runtime_id TEXT NOT NULL,
+  executor_id TEXT,
   handle TEXT NOT NULL,
   workdir TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -454,6 +475,22 @@ CREATE TABLE IF NOT EXISTS reactions (
   channel_id TEXT,
   reaction_id TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+
+-- 执行者注册表：谁在跑活、能接什么标签的活、上次心跳是什么时候。
+-- 服务只认这张表，不认任何具体的 agent CLI。
+CREATE TABLE IF NOT EXISTS executors (
+  id TEXT PRIMARY KEY,
+  labels TEXT NOT NULL DEFAULT '[]',
+  runtime_id TEXT,
+  max_concurrency INTEGER NOT NULL DEFAULT 1,
+  capabilities TEXT NOT NULL DEFAULT '{}',
+  phase TEXT NOT NULL DEFAULT 'unknown',
+  active_tickets TEXT NOT NULL DEFAULT '[]',
+  last_activity_at TEXT,
+  last_seen_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 -- 游标表：一张无类型的 KV 表，承载 9 类结构不同的状态机（进展同步、派工失败、
@@ -624,6 +661,24 @@ export class Store {
     if (!triggerColumns.some(column => column.name === 'channel_id')) {
       this.db.exec('ALTER TABLE triggers ADD COLUMN channel_id TEXT')
     }
+    // 中立化：会话 id、归属项目与派工目标执行者。
+    const ticketCols2 = this.db.prepare('PRAGMA table_info(tickets)').all() as Row[]
+    if (!ticketCols2.some(column => column.name === 'conversation_id')) {
+      this.db.exec('ALTER TABLE tickets ADD COLUMN conversation_id TEXT')
+    }
+    if (!ticketCols2.some(column => column.name === 'project')) {
+      this.db.exec('ALTER TABLE tickets ADD COLUMN project TEXT')
+    }
+    if (!ticketCols2.some(column => column.name === 'executor_id')) {
+      this.db.exec('ALTER TABLE tickets ADD COLUMN executor_id TEXT')
+    }
+    if (!ticketCols2.some(column => column.name === 'executor_labels')) {
+      this.db.exec("ALTER TABLE tickets ADD COLUMN executor_labels TEXT NOT NULL DEFAULT '[]'")
+    }
+    const assignmentColumns2 = this.db.prepare('PRAGMA table_info(assignments)').all() as Row[]
+    if (!assignmentColumns2.some(column => column.name === 'executor_id')) {
+      this.db.exec('ALTER TABLE assignments ADD COLUMN executor_id TEXT')
+    }
     const eventColumns = this.db.prepare('PRAGMA table_info(events)').all() as Row[]
     if (!eventColumns.some(column => column.name === 'context')) {
       this.db.exec('ALTER TABLE events ADD COLUMN context TEXT')
@@ -693,28 +748,28 @@ export class Store {
     if (!attentionColumns.some(column => column.name === 'expires_at')) {
       this.db.exec('ALTER TABLE attention ADD COLUMN expires_at TEXT')
     }
-    const ticketColumns = this.db.prepare('PRAGMA table_info(tickets)').all() as Row[]
-    if (!ticketColumns.some(column => column.name === 'repo')) {
+    const ticketCols3 = this.db.prepare('PRAGMA table_info(tickets)').all() as Row[]
+    if (!ticketCols3.some(column => column.name === 'repo')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN repo TEXT NOT NULL DEFAULT ''")
     }
-    if (!ticketColumns.some(column => column.name === 'branch')) {
+    if (!ticketCols2.some(column => column.name === 'branch')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN branch TEXT NOT NULL DEFAULT ''")
     }
-    if (!ticketColumns.some(column => column.name === 'attachments')) {
+    if (!ticketCols2.some(column => column.name === 'attachments')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
     }
     // 用户原始请求：派工时要把原话一起给 Worker，否则用户写下的口径会丢。
-    if (!ticketColumns.some(column => column.name === 'request')) {
+    if (!ticketCols2.some(column => column.name === 'request')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN request TEXT NOT NULL DEFAULT ''")
     }
-    if (!ticketColumns.some(column => column.name === 'request_actor_name')) {
+    if (!ticketCols2.some(column => column.name === 'request_actor_name')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN request_actor_name TEXT NOT NULL DEFAULT ''")
     }
-    if (!ticketColumns.some(column => column.name === 'request_at')) {
+    if (!ticketCols2.some(column => column.name === 'request_at')) {
       this.db.exec("ALTER TABLE tickets ADD COLUMN request_at TEXT NOT NULL DEFAULT ''")
     }
     // 通道实例只在多通道时需要；历史飞书数据按 feishu 兜底，不回填避免写错别家实例。
-    if (!ticketColumns.some(column => column.name === 'channel_id')) {
+    if (!ticketCols2.some(column => column.name === 'channel_id')) {
       this.db.exec('ALTER TABLE tickets ADD COLUMN channel_id TEXT')
     }
     const inputColumns = this.db.prepare('PRAGMA table_info(inputs)').all() as Row[]
@@ -1384,14 +1439,14 @@ export class Store {
   // ---------- Ticket / Mandate ----------
 
   insertTicket(t: Ticket): void {
-    this.db.prepare(`INSERT INTO tickets (id, title, thread_id, source, channel_id, chat_id, mandate_id, stage, repo, branch, attachments, request, request_actor_name, request_at, pr_number, pr_url, pr_state, created_at, updated_at, closed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(t.id, t.title, t.threadId, t.source, t.channelId ?? null, t.chatId, t.mandateId, t.stage, t.repo, t.branch, JSON.stringify(t.attachments ?? []), t.request ?? '', t.requestActorName ?? '', t.requestAt ?? '', t.prNumber, t.prUrl, t.prState, t.createdAt, t.updatedAt, t.closedAt ?? null)
+    this.db.prepare(`INSERT INTO tickets (id, title, thread_id, source, channel_id, chat_id, mandate_id, stage, repo, branch, attachments, request, request_actor_name, request_at, pr_number, pr_url, pr_state, conversation_id, project, executor_id, executor_labels, created_at, updated_at, closed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(t.id, t.title, t.threadId, t.source, t.channelId ?? null, t.chatId, t.mandateId, t.stage, t.repo, t.branch, JSON.stringify(t.attachments ?? []), t.request ?? '', t.requestActorName ?? '', t.requestAt ?? '', t.prNumber, t.prUrl, t.prState, t.conversationId ?? t.chatId, t.project ?? null, t.executor?.id ?? null, JSON.stringify(t.executor?.labels ?? []), t.createdAt, t.updatedAt, t.closedAt ?? null)
   }
 
   updateTicket(t: Ticket): void {
-    this.db.prepare(`UPDATE tickets SET title = ?, stage = ?, repo = ?, branch = ?, attachments = ?, pr_number = ?, pr_url = ?, pr_state = ?, updated_at = ?, closed_at = ? WHERE id = ?`)
-      .run(t.title, t.stage, t.repo, t.branch, JSON.stringify(t.attachments ?? []), t.prNumber, t.prUrl, t.prState, t.updatedAt, t.closedAt ?? null, t.id)
+    this.db.prepare(`UPDATE tickets SET title = ?, stage = ?, repo = ?, branch = ?, attachments = ?, pr_number = ?, pr_url = ?, pr_state = ?, conversation_id = ?, project = ?, executor_id = ?, executor_labels = ?, updated_at = ?, closed_at = ? WHERE id = ?`)
+      .run(t.title, t.stage, t.repo, t.branch, JSON.stringify(t.attachments ?? []), t.prNumber, t.prUrl, t.prState, t.conversationId ?? t.chatId, t.project ?? null, t.executor?.id ?? null, JSON.stringify(t.executor?.labels ?? []), t.updatedAt, t.closedAt ?? null, t.id)
   }
 
   /**
@@ -1439,16 +1494,39 @@ export class Store {
     return row ? ticketFromRow(row) : null
   }
 
-  listTickets(filter: { stage?: Stage; limit?: number } = {}): Ticket[] {
+  listTickets(filter: { stage?: Stage; limit?: number; conversationId?: string; executorId?: string; project?: string } = {}): Ticket[] {
     const limit = filter.limit ?? 200
+    const conditions: string[] = []
+    const params: (string | number | null)[] = []
     if (filter.stage) {
       // 查询参数可能来自旧脚本 / 旧文档（如 --stage accepted），先归一化再加旧别名。
       const normalized = normalizeStage(filter.stage)
       const aliases = normalized ? stageAliases(normalized) : [String(filter.stage)]
-      const placeholders = aliases.map(() => '?').join(', ')
-      return (this.db.prepare(`SELECT * FROM tickets WHERE stage IN (${placeholders}) ORDER BY created_at DESC LIMIT ?`).all(...aliases, limit) as Row[]).map(ticketFromRow)
+      conditions.push(`stage IN (${aliases.map(() => '?').join(', ')})`)
+      params.push(...aliases)
     }
-    return (this.db.prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT ?').all(limit) as Row[]).map(ticketFromRow)
+    if (filter.conversationId) {
+      conditions.push('conversation_id = ?')
+      params.push(filter.conversationId)
+    }
+    if (filter.executorId) {
+      conditions.push('executor_id = ?')
+      params.push(filter.executorId)
+    }
+    if (filter.project) {
+      conditions.push('project = ?')
+      params.push(filter.project)
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    params.push(limit)
+    return (this.db.prepare(`SELECT * FROM tickets ${where} ORDER BY created_at DESC LIMIT ?`).all(...params) as Row[]).map(ticketFromRow)
+  }
+
+  /** 待派工的工单：已接单但还没有任何派工记录。执行者领单只看这一批。 */
+  listUnassignedTickets(limit = 50): Ticket[] {
+    return (this.db.prepare(`SELECT t.* FROM tickets t
+      WHERE t.stage = 'todo' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.ticket_id = t.id)
+      ORDER BY t.created_at LIMIT ?`).all(limit) as Row[]).map(ticketFromRow)
   }
 
   listOpenTickets(): Ticket[] {
@@ -1826,14 +1904,14 @@ export class Store {
   // ---------- Assignment / Report / Input ----------
 
   insertAssignment(a: Assignment): void {
-    this.db.prepare(`INSERT INTO assignments (id, ticket_id, runtime_id, handle, workdir, status, started_at, ended_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(a.id, a.ticketId, a.runtimeId, a.handle, a.workdir, a.status, a.startedAt, a.endedAt ?? null)
+    this.db.prepare(`INSERT INTO assignments (id, ticket_id, runtime_id, executor_id, handle, workdir, status, started_at, ended_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(a.id, a.ticketId, a.runtimeId, a.executorId ?? null, a.handle, a.workdir, a.status, a.startedAt, a.endedAt ?? null)
   }
 
   updateAssignment(a: Assignment): void {
-    this.db.prepare('UPDATE assignments SET handle = ?, workdir = ?, status = ?, ended_at = ? WHERE id = ?')
-      .run(a.handle, a.workdir, a.status, a.endedAt ?? null, a.id)
+    this.db.prepare('UPDATE assignments SET handle = ?, workdir = ?, status = ?, ended_at = ?, executor_id = ? WHERE id = ?')
+      .run(a.handle, a.workdir, a.status, a.endedAt ?? null, a.executorId ?? null, a.id)
   }
 
   getAssignment(id: string): Assignment | null {
@@ -2079,6 +2157,44 @@ export class Store {
     return Number(result.changes) > 0
   }
 
+  // ---------- 执行者注册表 ----------
+
+  /** 注册或更新一个执行者；同一个 id 反复注册只更新心跳与能力。 */
+  upsertExecutor(row: {
+    id: string
+    labels?: string[]
+    runtimeId?: string
+    maxConcurrency?: number
+    capabilities?: Record<string, unknown>
+    phase?: string
+    activeTickets?: string[]
+    lastActivityAt?: string
+    at: string
+  }): void {
+    this.db.prepare(`INSERT INTO executors (id, labels, runtime_id, max_concurrency, capabilities, phase, active_tickets, last_activity_at, last_seen_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        labels = excluded.labels,
+        runtime_id = excluded.runtime_id,
+        max_concurrency = excluded.max_concurrency,
+        capabilities = excluded.capabilities,
+        phase = excluded.phase,
+        active_tickets = excluded.active_tickets,
+        last_activity_at = excluded.last_activity_at,
+        last_seen_at = excluded.last_seen_at,
+        updated_at = excluded.updated_at`)
+      .run(row.id, JSON.stringify(row.labels ?? []), row.runtimeId ?? null, row.maxConcurrency ?? 1, JSON.stringify(row.capabilities ?? {}), row.phase ?? 'unknown', JSON.stringify(row.activeTickets ?? []), row.lastActivityAt ?? null, row.at, row.at, row.at)
+  }
+
+  getExecutor(id: string): ExecutorRow | null {
+    const row = this.db.prepare('SELECT * FROM executors WHERE id = ?').get(id) as Row | undefined
+    return row ? executorFromRow(row) : null
+  }
+
+  listExecutors(): ExecutorRow[] {
+    return (this.db.prepare('SELECT * FROM executors ORDER BY id').all() as Row[]).map(executorFromRow)
+  }
+
   // ---------- 回执表情 ----------
 
   saveReaction(messageId: string, reactionId: string, at: string, channelId?: string): void {
@@ -2164,8 +2280,10 @@ export class Store {
     return row ? String(row.status) : null
   }
 
-  claimOutbox(now: string, limit: number): OutboxItem[] {
-    const rows = this.db.prepare("SELECT * FROM outbox WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?").all(now, limit) as Row[]
+  claimOutbox(now: string, limit: number, channelKind?: string): OutboxItem[] {
+    const rows = channelKind
+      ? (this.db.prepare("SELECT * FROM outbox WHERE status = 'pending' AND next_at <= ? AND channel_kind = ? ORDER BY next_at LIMIT ?").all(now, channelKind, limit) as Row[])
+      : (this.db.prepare("SELECT * FROM outbox WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?").all(now, limit) as Row[])
     const stmt = this.db.prepare("UPDATE outbox SET status = 'inflight', attempts = attempts + 1 WHERE id = ?")
     for (const row of rows) stmt.run(String(row.id))
     return rows.map(row => outboxFromRow(row, 1))
@@ -2341,6 +2459,11 @@ function ticketFromRow(row: Row): Ticket {
     prNumber: Number(row.pr_number),
     prUrl: String(row.pr_url),
     prState: row.pr_state as Ticket['prState'],
+    ...(row.conversation_id ? { conversationId: String(row.conversation_id) } : {}),
+    ...(row.project ? { project: String(row.project) } : {}),
+    ...(row.executor_id
+      ? { executor: { id: String(row.executor_id), ...(parseStringList(row.executor_labels).length > 0 ? { labels: parseStringList(row.executor_labels) } : {}) } }
+      : {}),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     ...(row.closed_at ? { closedAt: String(row.closed_at) } : {}),
@@ -2416,6 +2539,17 @@ function parseIntakeReport(value: unknown): IntakeReport | undefined {
 }
 
 /** tickets.attachments 是 JSON 数组；旧库/脏数据一律退回空数组。 */
+function parseStringList(value: unknown): string[] {
+  if (!value) return []
+  try {
+    const doc = JSON.parse(String(value)) as unknown
+    if (!Array.isArray(doc)) return []
+    return doc.filter((item): item is string => typeof item === 'string')
+  } catch {
+    return []
+  }
+}
+
 function parseAttachments(value: unknown): Attachment[] {
   if (!value) return []
   try {
@@ -2439,11 +2573,38 @@ function parseAttachments(value: unknown): Attachment[] {
   }
 }
 
+function executorFromRow(row: Row): ExecutorRow {
+  return {
+    id: String(row.id),
+    labels: parseStringList(row.labels),
+    ...(row.runtime_id ? { runtimeId: String(row.runtime_id) } : {}),
+    maxConcurrency: Number(row.max_concurrency ?? 1),
+    capabilities: parseJsonObject(row.capabilities),
+    phase: String(row.phase ?? 'unknown'),
+    activeTickets: parseStringList(row.active_tickets),
+    ...(row.last_activity_at ? { lastActivityAt: String(row.last_activity_at) } : {}),
+    lastSeenAt: String(row.last_seen_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  }
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> {
+  if (!value) return {}
+  try {
+    const doc = JSON.parse(String(value)) as unknown
+    return doc && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
 function assignmentFromRow(row: Row): Assignment {
   return {
     id: String(row.id),
     ticketId: String(row.ticket_id),
     runtimeId: String(row.runtime_id),
+    ...(row.executor_id ? { executorId: String(row.executor_id) } : {}),
     handle: String(row.handle),
     workdir: String(row.workdir),
     status: row.status as Assignment['status'],

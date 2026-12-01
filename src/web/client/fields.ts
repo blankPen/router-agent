@@ -327,6 +327,34 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
     ],
   },
   {
+    id: 'core-service',
+    title: '核心服务',
+    description: '工单与路由的唯一真相源。留空表示服务跑在本机内嵌；填了地址就改走 HTTP。',
+    blocks: [
+      {
+        id: 'core-service',
+        title: '服务接入',
+        description: '核心服务提供工单管理与派工路由。留空 = 本机内嵌运行；填地址 = 连到另一台机器上的服务。',
+        fields: [
+          {
+            path: 'core.baseUrl',
+            label: '服务地址',
+            kind: 'text',
+            placeholder: '留空 = 本机内嵌',
+            hint: '例如 http://127.0.0.1:8787；改了需要重启服务',
+          },
+          {
+            path: 'core.token',
+            label: '访问令牌',
+            kind: 'password',
+            placeholder: '留空 = 保持已配置的令牌',
+            hint: '服务开了鉴权时必填；只写入 config.yaml，保存后不回显',
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: 'admission',
     title: '消息准入',
     description: '哪些群的消息接进来、以什么方式接单。保存后立即生效，不需要重启。',

@@ -37,6 +37,14 @@ export interface ReplyDeps {
   port: number
   /** 面板访问令牌；面板开放访问时上报请求必须带上。 */
   token?: string
+  /**
+   * 核心服务地址；配了就把上报直接发给核心服务。
+   *
+   * 远程执行者拿不到本机面板，只能走这条路；不配则上报给本机 Router。
+   */
+  coreUrl?: string
+  /** 核心服务访问令牌。 */
+  coreToken?: string
   stdout(line: string): void
   stderr(line: string): void
   fetchImpl?: typeof fetch
@@ -118,10 +126,20 @@ export async function runReply(deps: ReplyDeps, opts: ReplyOptions): Promise<num
   }
 
   const fetchImpl = deps.fetchImpl ?? fetch
+  // 上报目标：配了核心服务就直接发给服务，否则发给本机 Router。
+  const coreUrl = (deps.coreUrl ?? process.env.RA_CORE_URL ?? '').trim().replace(/\/$/, '')
+  const endpoint = coreUrl ? `${coreUrl}/v1/reports` : `http://127.0.0.1:${deps.port}/api/reports`
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (coreUrl) {
+    const coreToken = deps.coreToken ?? process.env.RA_CORE_TOKEN ?? ''
+    if (coreToken) headers.Authorization = `Bearer ${coreToken}`
+  } else if (deps.token) {
+    headers['x-ra-token'] = deps.token
+  }
   try {
-    const res = await fetchImpl(`http://127.0.0.1:${deps.port}/api/reports`, {
+    const res = await fetchImpl(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(deps.token ? { 'x-ra-token': deps.token } : {}) },
+      headers,
       body: JSON.stringify(payload),
     })
     const text = await res.text()
@@ -136,9 +154,9 @@ export async function runReply(deps: ReplyDeps, opts: ReplyOptions): Promise<num
       deps.stderr(`上报失败(${res.status})：${typeof reason === 'string' && reason ? reason : text.slice(0, 300)}`)
       return 1
     }
-    deps.stderr(`Router 服务异常(${res.status})，改为写入本地 state.json`)
+    deps.stderr(`${coreUrl ? '核心服务' : 'Router 服务'}异常(${res.status})，改为写入本地 state.json`)
   } catch (error) {
-    deps.stderr(`Router 服务不可达（${error instanceof Error ? error.message : String(error)}），改为写入本地 state.json`)
+    deps.stderr(`${coreUrl ? '核心服务' : 'Router 服务'}不可达（${error instanceof Error ? error.message : String(error)}），改为写入本地 state.json`)
   }
 
   return writeFallback(deps, payload)

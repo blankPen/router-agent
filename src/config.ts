@@ -285,6 +285,19 @@ export interface DecisionSettings {
   jev: { apiKey: string; model: string; baseUrl?: string }
 }
 
+/**
+ * 核心服务的接入配置。
+ *
+ * `baseUrl` 为空表示服务就跑在本进程内（进程内直连）；
+ * 填了地址就改走 HTTP，宿主变成服务的客户端。
+ */
+export interface CoreServiceSettings {
+  /** 核心服务地址；空串 = 本机内嵌。 */
+  baseUrl: string
+  /** 访问令牌；服务开了鉴权时必填。 */
+  token: string
+}
+
 /** 事件来源的订阅配置：一个来源 id 一份。 */
 export interface EventSourceConfig {
   enabled: boolean
@@ -421,6 +434,8 @@ export interface AppConfig {
     /** 访问令牌；host 不是本机地址时必填，非本机请求必须带 `x-ra-token`。 */
     token: string
   }
+  /** 核心服务：工单与路由的唯一真相源。 */
+  core: CoreServiceSettings
   llm?: LlmSettings
   decision: DecisionSettings
 }
@@ -637,6 +652,7 @@ export function defaultConfig(): AppConfig {
       maxRetries: 1,
     },
     server: { port: 3083, host: DEFAULT_SERVER_HOST, token: '' },
+    core: { baseUrl: '', token: '' },
   }
 }
 
@@ -937,6 +953,10 @@ runtime: {
       port: Number.isFinite(port) && port >= 0 && port < 65536 ? port : base.server.port,
       host,
       token,
+    },
+    core: {
+      baseUrl: stringOr(doc.core?.baseUrl, base.core.baseUrl).trim(),
+      token: stringOr(doc.core?.token, base.core.token).trim(),
     },
     ...(isRecord(doc.llm) ? { llm: parseLlm(doc.llm) } : {}),
     decision: parseDecision(doc.decision, env),
@@ -1663,6 +1683,10 @@ export function writeConfig(home: string, config: AppConfig): void {
       host: config.server.host,
       ...(config.server.token ? { token: config.server.token } : {}),
     },
+    core: {
+      baseUrl: config.core.baseUrl,
+      ...(config.core.token ? { token: config.core.token } : {}),
+    },
   }
   if (config.llm) doc.llm = config.llm
   const header = [
@@ -1738,6 +1762,13 @@ export function publicConfig(config: AppConfig): Record<string, unknown> {
   if (serverDoc && typeof serverDoc === 'object') {
     serverDoc.tokenSet = Boolean(serverDoc.token)
     delete serverDoc.token
+  }
+
+  // 核心服务的访问令牌同样不下发明文。
+  const coreDoc = doc.core as Record<string, unknown> | undefined
+  if (coreDoc && typeof coreDoc === 'object') {
+    coreDoc.tokenSet = Boolean(coreDoc.token)
+    delete coreDoc.token
   }
 
   // ACP 适配器的 env 可能包含 API key：只下发 key 名，不下发明文。
@@ -2210,6 +2241,18 @@ const CONFIG_VALIDATORS: Record<string, Validator> = {
   },
   // 令牌允许空串：留空表示不启用鉴权（只在本机监听时才安全）。
   'server.token': {
+    check: value => (typeof value === 'string' ? null : '需要字符串'),
+  },
+
+  'core.baseUrl': {
+    check: value => {
+      if (typeof value !== 'string') return '需要字符串'
+      const url = value.trim()
+      if (!url) return null
+      return /^https?:\/\//.test(url) ? null : '需要以 http:// 或 https:// 开头'
+    },
+  },
+  'core.token': {
     check: value => (typeof value === 'string' ? null : '需要字符串'),
   },
 
@@ -2818,6 +2861,12 @@ export function setConfigValue(config: AppConfig, path: string, raw: string): bo
     }
     case 'server.token':
       config.server.token = value
+      return true
+    case 'core.baseUrl':
+      config.core.baseUrl = value.trim()
+      return true
+    case 'core.token':
+      config.core.token = value
       return true
     case 'runtime.default': {
       const id = normalizeRuntimeId(value)

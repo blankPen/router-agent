@@ -243,6 +243,69 @@ export function apiRoutes(deps: ApiRouteDeps): ApiRoute[] {
   },
 
   {
+    match: exact('/api/core/status', 'GET'),
+    async handle({ req, res }) {
+      const core = opts.core
+      if (!core) return respond(res, 404, { error: 'core-not-configured' })
+      const [config, executors] = await Promise.all([core.getConfig(), core.listExecutors()])
+      return respond(res, 200, { transport: core.transport, config, executors })
+    },
+  },
+
+  {
+    match: exact('/api/core/config', 'GET'),
+    async handle({ req, res }) {
+      const core = opts.core
+      if (!core) return respond(res, 404, { error: 'core-not-configured' })
+      return respond(res, 200, { config: await core.getConfig() })
+    },
+  },
+
+  {
+    match: exact('/api/core/config', 'PUT'),
+    async handle({ req, res }) {
+      const core = opts.core
+      if (!core) return respond(res, 404, { error: 'core-not-configured' })
+      const body = await readJson(req)
+      const current = await core.getConfig()
+      const next = { ...current, ...(body as Record<string, unknown>) } as typeof current
+      try {
+        return respond(res, 200, { config: await core.updateConfig(next) })
+      } catch (error) {
+        return respond(res, 400, { error: 'core-config-invalid', message: errorMessage(error) })
+      }
+    },
+  },
+
+  {
+    match: exact('/api/core/tickets', 'GET'),
+    async handle({ req, res, url }) {
+      const core = opts.core
+      if (!core) return respond(res, 404, { error: 'core-not-configured' })
+      const stage = url.searchParams.get('stage')
+      const project = url.searchParams.get('project')
+      const limit = Number(url.searchParams.get('limit') ?? 200)
+      const tickets = await core.listTickets({
+        ...(stage ? { stage: stage as never } : {}),
+        ...(project ? { project } : {}),
+        limit,
+      })
+      return respond(res, 200, { tickets })
+    },
+  },
+
+  {
+    match: pattern(/^\/api\/core\/tickets\/([^/]+)$/, 'GET'),
+    async handle({ req, res, params }) {
+      const core = opts.core
+      if (!core) return respond(res, 404, { error: 'core-not-configured' })
+      const detail = await core.getTicket(params[0]!)
+      if (!detail) return respond(res, 404, { error: 'ticket-not-found' })
+      return respond(res, 200, detail)
+    },
+  },
+
+  {
     match: exact('/api/workspaces', 'GET'),
     async handle({ req, res, url, path, params }) {
       if (!opts.workspaceAdmin) return respond(res, 501, { error: 'workspace-admin-not-supported' })

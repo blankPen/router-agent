@@ -8,6 +8,11 @@ import { Command, CommanderError } from 'commander'
 import { ensureHome, memberHandledChats, loadConfig, policyOf, projectsForRuntime, publicConfig, setConfigValue, writeConfig, type AppConfig, type PolicyResolution } from '../config.js'
 import { Store, type SessionMigrationState } from '@router-agent/core-service/store/db.js'
 import { Engine } from '@router-agent/core-service/engine.js'
+import { CoreService } from '@router-agent/core-service/service.js'
+import { HttpCoreClient } from '@router-agent/core-service/client/http.js'
+import { ChannelBridge } from '../core-bridge/channel-bridge.js'
+import { OutboxRelay } from '../core-bridge/outbox-relay.js'
+import { ExecutorLoop } from '../core-bridge/executor-loop.js'
 import { admitsByScope, effectiveAdmins, scopeOf, shouldAcknowledge } from '#core/policy.js'
 import { logDimensions } from '#core/events.js'
 import { loadRuntimePlugins, type LoadedRuntimePlugins } from '#runtime/plugins/loader.js'
@@ -35,6 +40,7 @@ import { createLarkRunner, larkEnv } from '@router-agent/channel-feishu'
 import { parseMessageThreadIds, type MessageAdmission, type UnaddressedAdmission } from '@router-agent/channel-feishu'
 import { createVisionTranscriber, type ImageTranscriber } from '#infra/vision.js'
 import { runInitWizard } from './init.js'
+import { cmdCoreServe, DEFAULT_CORE_HOST, DEFAULT_CORE_PORT, serviceConfigOf } from './core-serve.js'
 import { formatChecks, runConfigDoctor, runDoctor } from './doctor.js'
 import { cmdRuntimeAdd, cmdRuntimeCheck, cmdRuntimeInstall, cmdRuntimeList, cmdRuntimeLogin, cmdRuntimeUninstall } from './runtime.js'
 import { PACKAGE_NAME, PACKAGE_VERSION, UpdateService, runNpmUpgrade } from '../update/index.js'
@@ -378,6 +384,17 @@ function buildProgram(output: CliIo, setCode: (code: number) => void): Command {
 
   withHome(program.command('serve', { hidden: true }).description('前台运行（start 内部调用）'))
     .action(async (opts: { home?: string }) => setCode(await cmdServe(homeOf(opts, output), output)))
+
+  const core = withHome(program.command('core').description('核心服务：工单与路由的内核，可脱离通道与执行者单独运行'))
+  core
+    .command('serve')
+    .description('前台启动核心服务（HTTP 接口）')
+    .option('--port <port>', '监听端口', String(DEFAULT_CORE_PORT))
+    .option('--host <host>', '监听地址', DEFAULT_CORE_HOST)
+    .option('--token <token>', '访问令牌；不传则读配置 core.token')
+    .action(async (opts: { home?: string; port?: string; host?: string; token?: string }) => {
+      setCode(await cmdCoreServe(homeOf(opts, output), opts, output))
+    })
 
   return program
 }
@@ -1829,7 +1846,24 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
     },
   })
 
-  const service = decisionEngine
+  // 核心服务：配了地址就是远程客户端（宿主退化成桥接），没配就用本机内嵌的一份。
+  const coreRemote = config.core.baseUrl
+    ? new HttpCoreClient({ baseUrl: config.core.baseUrl, token: config.core.token })
+    : null
+  const coreLocal = coreRemote
+    ? null
+    : new CoreService({
+      store,
+      engine,
+      config: serviceConfigOf(config),
+      logger,
+      publicBaseUrl: `http://${config.server.host}:${config.server.port}`,
+      workersDir: join(home, 'workers'),
+    })
+  const coreClient = coreRemote ?? coreLocal
+  if (coreRemote) logger.info('core:client-connected', { baseUrl: config.core.baseUrl, transport: 'http' })
+
+  const service = decisionEngine && !coreRemote
     ? new RouterService({
       config,
       store,
@@ -2033,6 +2067,7 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
           onStopTicket: (ticketId: string, reason: string) => service.stopTicket(ticketId, reason),
         }
       : {}),
+    ...(coreClient ? { core: coreClient } : {}),
     port: config.server.port,
     webRoot: existsSync(webRoot) ? webRoot : undefined,
     logger,
@@ -2042,7 +2077,28 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
           onReport: (state: WorkerStateFile) => service.ingestWorkerState(state),
           resumeHint: (ticketId: string) => service.resumeHint(ticketId),
         }
-      : {}),
+      : coreRemote
+        ? {
+            // 远程模式：worker 的上报直接转给核心服务，工单状态由服务改。
+            onReport: async (state: WorkerStateFile) => {
+              await coreRemote.report({
+                ticketId: state.ticketId,
+                ...(state.assignmentId ? { assignmentId: state.assignmentId } : {}),
+                turn: state.turn,
+                state: state.state,
+                summary: state.summary,
+                ...(state.humanAction ? { humanAction: state.humanAction } : {}),
+                ...(state.prNumber ? { prNumber: state.prNumber } : {}),
+                ...(state.prUrl ? { prUrl: state.prUrl } : {}),
+                ...(state.uiChange !== undefined ? { uiChange: state.uiChange } : {}),
+                ...(state.reply ? { reply: state.reply } : {}),
+                ...(state.replyPayload ? { replyPayload: state.replyPayload } : {}),
+                ackedInputs: state.ackedInputs,
+                updatedAt: state.updatedAt,
+              })
+            },
+          }
+        : {}),
     onRestart: () => { void requestRestart?.() },
     onPolicyChange: updated => {
       logger.info('policy:updated', { version: engine.policy().version, acceptMode: updated.policy.acceptMode })
@@ -2067,12 +2123,20 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
   updateTimer.unref()
 
   // 所有已加载通道都启动：通道自己决定是否消费事件，飞书仍走同一套 Trigger 入站管线。
-  const consumers = service
+  const consumers = service || coreRemote
     ? channels.list().map(adapter => ({
       adapter,
       ingress: new ChannelIngress({
         adapter,
-        engine,
+        // 远程模式下消息直接投给核心服务：研判与建单都在服务里做。
+        engine: coreRemote
+          ? new ChannelBridge({
+            client: coreRemote,
+            // 通道没给权限时按宿主名单判定：名单在宿主配置里。
+            resolveAuthority: trigger => (effectiveAdmins(engine.policy(), trigger.chatId).includes(trigger.actorId) ? 'admin' : 'member'),
+            logger,
+          })
+          : engine,
         store,
         logger,
         // 只对「会被处理」的消息加回执：@ / 私聊 / 管理员 / 接受所有消息的群，且没被拦截。
@@ -2130,8 +2194,34 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
     refreshChats()
     await service.start()
     output.stdout(`Router 服务运行中：${panelUrlList(home, config)[0]}`)
-  } else {
+  } else if (!coreRemote) {
     output.stdout(`Web 配置服务运行中：${panelUrlList(home, config)[0]}（LLM 未配置，Router 未启动）`)
+  }
+
+  // 远程核心服务模式：宿主退化成桥接 —— 消息进服务、出站从服务取、活从服务领。
+  let coreRelayTimer: NodeJS.Timeout | null = null
+  let coreExecutorTimer: NodeJS.Timeout | null = null
+  if (coreRemote) {
+    const relay = new OutboxRelay({ client: coreRemote, sender: outbox, logger })
+    coreRelayTimer = setInterval(() => {
+      void relay.relayOnce().catch(error => logger.warn('outbox:relay-failed', { message: errorMessage(error) }))
+    }, 2_000)
+    coreRelayTimer.unref()
+    const executor = new ExecutorLoop({
+      client: coreRemote,
+      runtime,
+      executorId: `local-${runtime.id}`,
+      logger,
+    })
+    await executor.register().catch(error => logger.warn('executor:register-failed', { message: errorMessage(error) }))
+    coreExecutorTimer = setInterval(() => {
+      void executor.tick()
+        .then(started => started && logger.info('executor:tick', { started }))
+        .catch(error => logger.warn('executor:tick-failed', { message: errorMessage(error) }))
+      void executor.heartbeat('running').catch(() => {})
+    }, 5_000)
+    coreExecutorTimer.unref()
+    output.stdout(`核心服务客户端模式：消息与工单都由 ${config.core.baseUrl} 负责。`)
   }
 
   const stopRuntime = async (): Promise<void> => {
@@ -2139,6 +2229,8 @@ async function cmdServe(home: string, output: CliIo): Promise<number> {
     eventWiring.manager.stop()
     await automationService.stop()
     if (chatTimer) clearInterval(chatTimer)
+    if (coreRelayTimer) clearInterval(coreRelayTimer)
+    if (coreExecutorTimer) clearInterval(coreExecutorTimer)
     clearInterval(updateTimer)
     if (updateRestartTimer) {
       // 手动 ra stop 时不留下「服务已停但几秒后又被拉起」的隐患。
