@@ -65,7 +65,7 @@ export interface ConfigBlock {
   id: string
   title: string
   description?: string
-  render?: 'fields' | 'runtime' | 'projects' | 'specs' | 'custom' | 'events' | 'events-rules'
+  render?: 'fields' | 'runtime' | 'projects' | 'specs' | 'custom' | 'events' | 'events-rules' | 'core'
   fields: FieldDef[]
   /** 块自己管理的、不是普通字段的配置路径（如群列表）。 */
   paths?: string[]
@@ -334,7 +334,8 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
       {
         id: 'core-service',
         title: '服务接入',
-        description: '核心服务提供工单管理与派工路由。留空 = 本机内嵌运行；填地址 = 连到另一台机器上的服务。',
+        description: '服务自己的项目清单、会话绑定与执行者由服务持有；这里只负责怎么连它。',
+        render: 'core',
         fields: [
           {
             path: 'core.baseUrl',
