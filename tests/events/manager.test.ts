@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
-import { Engine } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import { defaultConfig, policyOf, type AppConfig } from '../../src/config.js'
 import { EventDecisionService, ruleDecisionPort } from '../../src/events/decision.js'
 import { EventPipeline } from '../../src/events/pipeline.js'

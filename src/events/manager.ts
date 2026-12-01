@@ -5,7 +5,7 @@
  * 事件判定后合成工单，之后完全沿用现有派工与 Worker 流程。
  */
 import type { AppConfig, EventSourceConfig } from '../config.js'
-import type { Store } from '../store/db.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
 import type { EventPriority, EventRecord } from '#core/event.js'
 import type { EventEnvelope, EventSource } from '#event/port.js'
 import { loadEventPlugins } from '#event/plugins/loader.js'

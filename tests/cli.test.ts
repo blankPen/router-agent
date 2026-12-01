@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli, type CliIo } from '../src/cli/index.js'
-import { Store } from '../src/store/db.js'
-import { Engine } from '../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import { defaultConfig, loadConfig, policyOf } from '../src/config.js'
 
 function io(homeDir?: string): CliIo & { out: string[]; err: string[] } {

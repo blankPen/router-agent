@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AutomationRateLimiter, BuiltinAutomationTools, scopedTools } from '../../src/automation/tools.js'
-import { Store } from '../../src/store/db.js'
-import { Engine } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import { defaultConfig, type AppConfig } from '../../src/config.js'
 
 function setup(): { store: Store; engine: Engine; tools: BuiltinAutomationTools } {

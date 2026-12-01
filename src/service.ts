@@ -1,11 +1,11 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Clock, Engine } from './core/engine.js'
+import type { Clock, Engine } from '@router-agent/core-service/engine.js'
 import type { Assignment, Input, Question, Report, Ticket, Trigger } from '#core/model.js'
 import type { ReplyBlock, ReplyPayload, ReplyQuestion } from '#core/reply.js'
 import { choiceBlockOf } from '#core/reply.js'
-import type { Store } from './store/db.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
 import {
   Cursors,
   PROGRESS_FROM_START,
@@ -13,7 +13,7 @@ import {
   type LaunchFailureRecord,
   type ProbeRecord,
   type ReminderRecord,
-} from './store/cursors.js'
+} from '@router-agent/core-service/store/cursors.js'
 import type { AppConfig, RetentionSettings, WorkspaceSettings } from './config.js'
 import { DEFAULT_CHAT_MEMBERS, eventNotifyChat } from './config.js'
 import { STAGE_LABELS } from '#core/stage.js'
@@ -43,7 +43,7 @@ import {
   type WorkspaceOverviewView,
   type WorkspaceRuntimeGroupView,
 } from '#runtime/workspaces/overview.js'
-import { EffectsProcessor } from './core/effects.js'
+import { EffectsProcessor } from '@router-agent/core-service/effects.js'
 import { preview } from '#core/events.js'
 import { DEFAULT_CHANNEL_ID } from '#channel/port.js'
 import type { CardAction, QuestionCardUpdate } from '#channel/port.js'

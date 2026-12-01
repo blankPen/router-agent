@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -35,6 +35,7 @@ describe('monorepo 包边界', () => {
   it('每个包都有 package.json 与入口', () => {
     for (const name of [
       'core',
+      'core-service',
       'infra',
       'runtime',
       'runtime-orca',
@@ -96,6 +97,20 @@ describe('monorepo 包边界', () => {
         if (!spec.startsWith('.')) continue
         const target = relative(root, join(file, '..', spec))
         if (target.startsWith('..')) offenders.push(`${relative(root, file)} -> ${spec}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('核心服务不依赖通道与执行者包', () => {
+    // 核心服务是工单与路由的内核：通道和执行者都是它的客户端，不能反向进入内核。
+    const forbidden = ['@router-agent/channel', '@router-agent/channel-feishu', '@router-agent/runtime', '@router-agent/event']
+    const offenders: string[] = []
+    for (const file of sourceFiles.filter(file => file.includes(`${sep}core-service${sep}`))) {
+      for (const spec of importsOf(file)) {
+        if (forbidden.some(name => spec === name || spec.startsWith(`${name}/`))) {
+          offenders.push(`${relative(root, file)} -> ${spec}`)
+        }
       }
     }
     expect(offenders).toEqual([])

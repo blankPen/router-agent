@@ -1,4 +1,4 @@
-import type { Store } from '../store/db.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
 import type { PersistedSessionRecord, SessionPersistence, SessionResetRecord } from './session-registry.js'
 
 /**

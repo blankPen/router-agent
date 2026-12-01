@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
-import { Engine } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import type { Trigger } from '#core/model.js'
 import { type Policy } from '#core/policy.js'
 import { RouterToolbox } from '../../src/router/tools.js'

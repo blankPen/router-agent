@@ -1,4 +1,4 @@
-import { REPLY_PREFERENCE_VALUES, type MemoryChange, type ReplyPreferenceKey } from '../core/memory.js'
+import { REPLY_PREFERENCE_VALUES, type MemoryChange, type ReplyPreferenceKey } from '@router-agent/core-service/memory.js'
 
 type MemoryCommand =
   | { action: 'help' }

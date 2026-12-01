@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
-import { Engine } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import { chatEntry, defaultConfig, policyOf, type AppConfig } from '../../src/config.js'
 import { EventKickoff } from '../../src/events/kickoff.js'
 import { ChannelRegistry } from '#channel/registry.js'

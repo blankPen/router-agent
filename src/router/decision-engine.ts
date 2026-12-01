@@ -1,7 +1,7 @@
 import type { Decision, Strength, Trigger } from '#core/model.js'
 import type { ToolScope } from '#core/tool-scope.js'
 import type { SessionKeyParts } from './session-registry.js'
-import type { ReplyPreferences } from '../core/memory.js'
+import type { ReplyPreferences } from '@router-agent/core-service/memory.js'
 
 /**
  * 研判层端口。

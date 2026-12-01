@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
+import { Store } from '@router-agent/core-service/store/db.js'
 
 const AT = '2026-11-11T04:18:00.000Z'
 

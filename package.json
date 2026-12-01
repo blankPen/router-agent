@@ -56,6 +56,7 @@
     "@router-agent/channel-feishu": "0.3.45",
     "@router-agent/channel": "0.3.45",
     "@router-agent/core": "0.3.45",
+    "@router-agent/core-service": "0.3.45",
     "@router-agent/event": "0.3.45",
     "@router-agent/infra": "0.3.45",
     "@router-agent/runtime": "0.3.45",

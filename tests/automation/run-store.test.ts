@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
+import { Store } from '@router-agent/core-service/store/db.js'
 import type { AutomationRun } from '#core/automation.js'
 
 function run(over: Partial<AutomationRun> = {}): AutomationRun {

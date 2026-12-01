@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Cursors } from '../../src/store/cursors.js'
+import { Cursors } from '@router-agent/core-service/store/cursors.js'
 import { noopLogger } from '#infra/logger.js'
 
 /** 假存储：只实现游标三方法，直接看 value 落在哪。 */

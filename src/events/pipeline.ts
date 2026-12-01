@@ -9,8 +9,8 @@
  */
 import type { AppConfig, EventSourceConfig, ProjectConfig } from '../config.js'
 import { eventNotifyChat } from '../config.js'
-import type { Engine } from '../core/engine.js'
-import type { Store } from '../store/db.js'
+import type { Engine } from '@router-agent/core-service/engine.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
 import type { EventPriority, EventRecord, EventVerdict } from '#core/event.js'
 import { normalizeEventPriority } from '#core/event.js'
 import type { Ticket, Trigger } from '#core/model.js'

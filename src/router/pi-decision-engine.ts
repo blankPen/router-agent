@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ReplyPreferences } from '../core/memory.js'
+import type { ReplyPreferences } from '@router-agent/core-service/memory.js'
 import { extractJsonObject, type PiModelConfig } from './model-config.js'
 import type {
   AssessmentAudit,

@@ -1,4 +1,5 @@
 export * from './model.js'
+export * from './protocol.js'
 export * from './admission.js'
 export * from './decision.js'
 export * from './tool-scope.js'

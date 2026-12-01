@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
-import { Engine, type Clock, type IdGen } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine, type Clock, type IdGen } from '@router-agent/core-service/engine.js'
 import type { Trigger } from '#core/model.js'
 import { type Policy } from '#core/policy.js'
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ChannelIngress } from '#channel/ingress.js'
 import type { ChannelAdapter } from '#channel/port.js'
-import type { Engine } from '../../src/core/engine.js'
+import type { Engine } from '@router-agent/core-service/engine.js'
 import type { Trigger } from '#core/model.js'
 import { shouldAcknowledge, type Policy } from '#core/policy.js'
-import { Store } from '../../src/store/db.js'
+import { Store } from '@router-agent/core-service/store/db.js'
 import type { Logger } from '#infra/logger.js'
 
 const policy: Policy = {

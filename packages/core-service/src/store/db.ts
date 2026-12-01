@@ -18,18 +18,18 @@ import type {
   Thread,
   Trigger,
   TriggerDisposition,
-} from '#core/model.js'
+} from '@router-agent/core/model.js'
 import type {
   EventExecution,
   EventPriority,
   EventRecord,
   EventStatus,
-} from '#core/event.js'
-import { compareEventPriority, normalizeEventPriority, normalizeEventStatus } from '#core/event.js'
-import type { Policy } from '#core/policy.js'
-import type { ReplyBlock } from '#core/reply.js'
-import { normalizeStage, stageAliases } from '#core/stage.js'
-import type { MemoryChange, MemoryOwner, ReplyPreferences } from '../core/memory.js'
+} from '@router-agent/core/event.js'
+import { compareEventPriority, normalizeEventPriority, normalizeEventStatus } from '@router-agent/core/event.js'
+import type { Policy } from '@router-agent/core/policy.js'
+import type { ReplyBlock } from '@router-agent/core/reply.js'
+import { normalizeStage, stageAliases } from '@router-agent/core/stage.js'
+import type { MemoryChange, MemoryOwner, ReplyPreferences } from '../memory.js'
 import type {
   Automation,
   AutomationDraft,
@@ -38,7 +38,7 @@ import type {
   AutomationRunPhase,
   AutomationRunStatus,
   AutomationState,
-} from '#core/automation.js'
+} from '@router-agent/core/automation.js'
 
 /** sessionKey 迁移记录 ID；与手工执行的 SQL 文件保持一致。 */
 export const SESSION_KEY_MIGRATION_ID = '2026-11-session-key-channel'
