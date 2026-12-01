@@ -7,8 +7,9 @@ SDK 与内置插件包。用户扩展的 runtime / channel 也按同一套协议
 ## 包划分
 
 ```text
-packages/core              领域内核：Ticket / Mandate / Assignment / Stage / Policy 与共享类型
+packages/core              领域内核：Ticket / Mandate / Assignment / Stage / Policy、跨进程契约与共享类型
 packages/infra             基础设施：Logger、CommandRunner、对话模型、图片识别、插件加载器
+packages/core-service      核心服务：工单与路由的内核（Store / Engine / 研判 / 路由 / 执行者队列 / HTTP 出口）
 packages/runtime           Runtime SDK：WorkerRuntime 端口、RuntimeRegistry、插件协议
 packages/channel           Channel SDK：ChannelAdapter 端口、ChannelRegistry、入站管线、插件协议
 packages/event              事件来源 SDK：EventSource 端口、EventSourceRegistry、插件协议
@@ -27,13 +28,15 @@ templates/channel-plugin   自定义 channel 包模板
 依赖方向是单向的：
 
 ```text
-core  ←  infra  ←  runtime / channel / event  ←  src/
+core  ←  infra  ←  core-service  ←  runtime / channel / event  ←  src/
 ```
 
 - `packages/*` 不能 import `src/`（有测试兜底：`tests/architecture/packages.test.ts`）；
 - `runtime` 与 `channel` 与 `event` 互不依赖，都只向下依赖 `core` / `infra`；
-- 适配器需要的配置形状放在 `packages/core/src/config.ts`（`RuntimeConfigView` / `ChannelConfigView`），
-  宿主 `AppConfig` 结构上兼容，适配器不再直接 import 宿主配置。
+- `core-service` 是工单与路由的内核：它不依赖 `runtime` / `channel` / `event`，
+  通道与执行者都是它的客户端（`tests/architecture/packages.test.ts` 兜底）；
+- 适配器需要的配置形状放在 `packages/core/src/config.ts`（`RuntimeConfigView` / `ChannelConfigView` /
+  `ServiceConfig`），宿主 `AppConfig` 结构上兼容，适配器不再直接 import 宿主配置。
 
 ## 包别名与依赖
 
@@ -44,7 +47,7 @@ core  ←  infra  ←  runtime / channel / event  ←  src/
 | `#runtime/*` | `packages/runtime/src/*` |
 | `#channel/*` | `packages/channel/src/*` |
 | `#event/*` | `packages/event/src/*` |
-| `@router-agent/core` / `@router-agent/infra` / `@router-agent/runtime` / `@router-agent/channel` | workspace 包（`node_modules` 软链到 `packages/*`） |
+| `@router-agent/core` / `@router-agent/infra` / `@router-agent/core-service` / `@router-agent/runtime` / `@router-agent/channel` | workspace 包（`node_modules` 软链到 `packages/*`） |
 
 三处解析保持一致：
 

@@ -422,6 +422,30 @@ Router 不做对话，只在必要时说话：
 | `t3code:stop-no-cancel` | T3 Code runtime | `ticketId` `threadId` `reason` | T3 CLI 没有中止线程的命令；停止只登记本地状态，正在跑的那一轮会跑完 |
 | `t3code:project-remove-failed` | T3 Code runtime | `workdir` `reason` | T3 侧项目删除失败；不影响 worktree 回收 |
 
+**核心服务**（`packages/core-service`，独立运行时用 `ra core serve` 拉起）：
+
+| 事件 | 来源 | 关键字段 | 说明 |
+|-|-|-|-|
+| `core:serve-started` | Core 服务 | `host` `port` `auth` `projects` | 核心服务的 HTTP 出口已监听；`auth=true` 表示开了令牌校验 |
+| `core:request-rejected` | Core 服务 | `code` `status` | 请求被拒（鉴权失败、参数不合法、工单不存在等）；`code` 是服务的错误码 |
+| `core:request-failed` | Core 服务 | `message` | 请求处理抛错，已按 500 返回 |
+| `core:client-connected` | CLI | `baseUrl` `transport` | 宿主按 `core.baseUrl` 连上了外部核心服务，进入桥接模式 |
+| `core:message-delivery-failed` | 通道桥接 | `id` `channel` `message` | 消息投给核心服务失败（服务不可达）；用户侧看不到任何反应 |
+| `decision:resolved` | Core 服务 | `triggerId` `chat` `chatName` `actor` `actorName` `actorType` `outcome` `reason` `provider` | 服务对一条消息的判定：accept / reply / ignore / unavailable；`provider` 是研判实现（heuristic / llm） |
+| `ticket:created` | Core 服务 | `ticketId` `title` `project` `executor` `chat` `chatName` `actor` `actorName` | 服务建出的工单；`project` 是归属项目，`executor` 是路由到的执行者 |
+| `assignment:started` | Core 服务 | `ticketId` `executorId` `handle` | 执行者领单，派工记录已开出 |
+| `report:received` | Core 服务 | `ticketId` `assignmentId` `state` `summary` | 服务收到执行者的上报；`state` 是 progress / ready / blocked / failed / waiting / dropped |
+| `executor:registered` | Core 服务 | `executorId` `labels` | 执行者登记成功，服务开始按标签给它派活 |
+| `executor:started` | 执行者桥接 | `ticketId` `handle` `workdir` | 运行时已启动，句柄回填给服务 |
+| `executor:claim-skipped` | 执行者桥接 | `ticketId` `message` | 领单没领到（被别人先领走或工单已不存在），不是异常 |
+| `executor:launch-failed` | 执行者桥接 | `ticketId` `message` | 运行时启动失败，工单仍停在服务里等别的执行者 |
+| `executor:deliver-failed` | 执行者桥接 | `ticketId` `message` | 输入投递进运行时失败；工单不受影响 |
+| `executor:stop-failed` | 执行者桥接 | `ticketId` `message` | 工单已关单但运行时停不掉，可能留下孤儿进程 |
+| `executor:tick` | 执行者桥接 | `started` | 这一轮新起了几张工单 |
+| `executor:register-failed` | CLI | `message` | 执行者登记失败，服务不会把活派给它 |
+| `executor:tick-failed` | CLI | `message` | 领单这一轮出错；下一轮继续 |
+| `outbox:relay-failed` | CLI | `message` | 出站投递这一轮出错；消息仍在服务队列里，下一轮继续 |
+
 worker 终端里的原始输出**不进日志**（避免把 TUI 文本当状态）；主动巡检优先读 Agent 自己的会话记录（Claude / Codex，见 [RUNTIME.md](RUNTIME.md#运行时选项各运行时自己声明)），其次才把终端里的语义摘要（助手文本 + 动作概要）发到话题，不逐条回放工具调用。要看它做了什么，读 `report` 的 `summary` 与 `~/.router-agent/workers/<ticketId>/events.log`。
 
 > 话题内直接发言时，飞书会把 `reply_to` 自动填成话题根消息。Source 只在 `reply_to` 与 `root_id` 不同时才当作用户引用，否则记 `raw.quoteIgnored` 并跳过回查，避免每条话题回复都拼上根消息正文（tk-51）。

@@ -298,6 +298,7 @@ ra config edit                                   # 用 $EDITOR 编辑全文
 | `ra runtime check codex-app` | 探测 Codex App / CLI，并做一次 app-server `initialize` 握手 |
 | `ra config` | 查看配置；`config set <key> <value>` 改单项（含 `project.<名>` / `chatBinding.<群>` / `chatMode.<群>` / `chatAllow.<群>` / `runtime.options.<运行时>.<键>` / `progress.syncMs` / `progress.probeMs`）；`config edit` 编辑全文 |
 | `ra reply` | Worker 侧交付：状态、摘要、文本 / 图片 / PR / 文档 / 选择题；服务不可达时落盘 `state.json` |
+| `ra core serve [--port <port>]` | 单独启动核心服务（工单与路由内核，纯 HTTP 接口，默认 `127.0.0.1:8787`） |
 | `ra report` | `ra reply` 的旧别名，参数相同，仍可用 |
 | `ra doc` | Worker 侧创建飞书文档并输出链接，长结论写进 `--reply` |
 

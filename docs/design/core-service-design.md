@@ -3,7 +3,7 @@
 > 目标：把 router-agent 里的「工单管理 + root agent 路由」抽成一个**独立进程、纯 HTTP、与 channel / runtime 完全解耦**的核心服务；
 > 现有系统不重写，改成三条桥接接进去：Channel 接入、WebUI 配置、Runtime 驱动。
 >
-> 版本：v0.1（设计稿，未实施）
+> 版本：v0.2（第一轮已实施：内核 + HTTP 出口 + 三条桥接；决策外置与独立发布仍未做）
 > 基线：`main` @ `7a00eb8`
 > 关联文档：[ARCHITECTURE.md](../ARCHITECTURE.md)、[MONOREPO.md](../MONOREPO.md)、[AGENT-ADAPTER-DESIGN.md](../AGENT-ADAPTER-DESIGN.md)
 
@@ -16,9 +16,10 @@
    内核一个都不知道它们存在。
 
 2. **把「谁来判断」和「谁去执行」拆成两个角色**，这是解耦的关键：
-   - **DecisionWorker**（决策者）：回答「这条消息要不要接单、派给谁、说什么」。Pi 研判是它的第一个实现，
-     换成任何 HTTP 服务（Python Agent、Orca BOT、纯 LLM）都不用改内核。
-   - **Executor**（执行者）：回答「这条工单谁真去干、干得怎么样」。可以是本机 Claude Code、远端 Codex、
+   - **研判（Decision）**：回答「这条消息要不要接单、派给谁、说什么」。**第一轮做在服务内部**：
+     规则研判器（默认，零外部依赖）+ 可选的 LLM 研判器（一次 OpenAI 兼容调用）。
+     不引入 Agent SDK，也不做多轮工具调用 —— 更复杂的流程留给日后外置。
+   - **Executor**（执行者）：回答「这张工单谁真去干、干得怎么样」。可以是本机 Claude Code、远端 Codex、
      一个 Python Agent 进程，也可以是 Orca 的 BOT —— 内核只发「工单契约」，不管它怎么执行。
 
 3. **服务对外只有一种协议：HTTP + JSON**。宿主（router-agent）内部也只用同一个 `CoreClient` 接口访问工单状态，
@@ -32,8 +33,9 @@
 5. **执行一律走「领单制」**：服务不主动调执行者，执行者轮询领工单（`GET /v1/executors/queue`）。
    这样跨机、跨进程、跨语言都能接，服务也不需要知道执行者的地址。
 
-6. **决策也走「轮询制」**：服务把待判消息放进决策队列，DecisionWorker 轮询领走并回结论。
-   服务是稳定地址，决策者可以跑在任何地方（这和 Orca BOT 的思路一致：BOT 是可插拔的执行外壳，不是内核的一部分）。
+6. **研判第一轮放在服务内部**：不引入 Agent SDK、不做多轮工具调用。
+   默认用规则研判器（任务信号 + 权限判定），需要更聪明的判断时再挂一个 LLM 研判器。
+   将来要换成外置决策者（Python Agent / Orca BOT）时，接口（`DecisionProvider`）已经留好。
 
 7. **代码落点建议单仓先行**：新增 `packages/core-service`（包内零 `channel`/`runtime` 依赖），
    把 `src/store` + `src/core/engine.ts` + 路由编排搬进去；宿主退化成「client + 三条桥接」。
@@ -309,17 +311,13 @@ export interface Ticket {
 ```text
 # —— 消息进（Channel 桥接）
 POST   /v1/messages                    接入一条外部消息
-GET    /v1/messages/:id
-
-# —— 决策（DecisionWorker 桥接）
-POST   /v1/decision-workers/register   注册决策者
-GET    /v1/decision-workers/queue      长轮询领取待判消息
-POST   /v1/decision-workers/decide     提交结论
 
 # —— 执行（Executor 桥接）
 POST   /v1/executors/register          注册执行者（含标签与能力）
-GET    /v1/executors/queue             长轮询领取工单与待投递输入
+GET    /v1/executors                   执行者注册表（只读）
+GET    /v1/executors/queue             轮询领取工单与待投递输入（?executorId=，可长轮询）
 POST   /v1/executors/claim             认领某个工单
+POST   /v1/executors/assignments/:id   回填运行时句柄与工作目录
 POST   /v1/executors/heartbeat         上报存活与活跃度
 POST   /v1/executors/ack               确认输入已读
 POST   /v1/reports                     执行者上报（载荷兼容现有 ra report）
@@ -327,31 +325,23 @@ POST   /v1/reports                     执行者上报（载荷兼容现有 ra r
 # —— 出站（Channel 桥接）
 GET    /v1/outbox                      轮询待发消息
 POST   /v1/outbox/:id/ack              确认已投递
+POST   /v1/outbox/:id/fail             投递失败，写回失败原因待重试
 
 # —— 工单管理
-GET    /v1/tickets                     列表（stage / conversationId / executor / project 过滤）
+GET    /v1/tickets                     列表（stage / conversationId / executorId / project 过滤）
 GET    /v1/tickets/:id                 详情（含 mandate / assignment / inputs / reports）
 POST   /v1/tickets                     直接建单（自动化、外部系统）
-PATCH  /v1/tickets/:id                 改标题、关联项目、关联 PR
 POST   /v1/tickets/:id/inputs          追加输入（追问）
-GET    /v1/tickets/:id/inputs
-GET    /v1/tickets/:id/reports
-POST   /v1/tickets/:id/subscribe       关联会话
-POST   /v1/tickets/:id/close           关单（PR 仍 open 时 409）
-
-# —— 关联资源
-POST   /v1/attachments                 上传附件（multipart 或 base64）
-GET    /v1/attachments/:id             下载附件
+POST   /v1/tickets/:id/close           关单
 
 # —— 配置
-GET    /v1/config/policy      PUT /v1/config/policy
-GET    /v1/config/routing     PUT /v1/config/routing
-GET    /v1/config/projects    PUT /v1/config/projects
-GET    /v1/config/bindings    PUT /v1/config/bindings     会话 → 项目绑定
-GET    /v1/executors                                执行者注册表（只读）
-GET    /v1/decision-workers                         决策者注册表（只读）
+GET    /v1/config                      读服务配置
+PUT    /v1/config                      写服务配置
 GET    /v1/health
 ```
+
+尚未实现（设计里列过，第一轮没做）：`/v1/decision-workers/*`（决策外置后才需要）、
+`/v1/attachments/*`（附件走服务存储）、`/v1/tickets/:id` 的 PATCH 与订阅接口。
 
 ### 6.3 关键 DTO
 
@@ -438,26 +428,21 @@ export interface DecisionResult {
 ## 7. 服务内部模块
 
 ```text
+packages/core/src/protocol.ts     跨进程契约：中立 DTO、CoreClient 接口、错误码
 packages/core-service/src/
-  protocol/        对外 DTO 与错误码（与服务实现同包，宿主通过 @router-agent/core 拿到类型）
-  store/           SQLite：tickets / mandates / assignments / inputs / reports / triggers
-                   / threads / subscriptions / decisions / intakes / outbox / effects
-                   / executors / decision_workers / policy / bindings
-  engine/          Engine：唯一状态写入口（decide / report / deliverInput / closeTicket / refreshStage）
-  routing/         路由编排：
-    gate.ts          准入（复用 packages/core/src/policy.ts）
-    intake.ts        需求会话：澄清、终审、结构化需求单
-    dispatch.ts      派工解析：项目 / 分支 / 执行者 的取值优先级
-    executor-route.ts 执行者路由：项目 → labels → 默认执行者；并发上限
-    contract.ts      中立工单契约渲染（从 packages/runtime/src/spec 搬 buildNeutralContract）
-    probe.ts         巡检：静默超时、僵尸判定、留存回收（基于执行者心跳，不再探 runtime）
-  decision/        DecisionPort + 决策任务队列 + DecisionWorker 客户端
-  executor/        执行者注册表 + 领单队列 + 心跳
-  outbox/          出站队列（幂等 key + 指数退避，沿用 EffectsProcessor 的语义）
-  server/          node:http 路由表（exact/pattern，照抄 src/router/api-routes.ts 的写法）
+  config.ts         服务配置视图（ServiceConfig / ProjectConfig / BindingConfig）
+  store/db.ts       SQLite：tickets / mandates / assignments / inputs / reports / triggers
+                    / threads / subscriptions / decisions / outbox / effects / executors / policy
+  engine.ts         Engine：唯一状态写入口（decide / report / deliverInput / closeTicket / refreshStage）
+  service.ts        CoreService：对外门面（实现 CoreClient，transport = 'local'）
+  decision/         研判：port.ts（DecisionProvider 接口）+ heuristic.ts（规则）+ llm.ts（可选 LLM）
+  routing/          resolve.ts（项目 / 分支取值优先级）+ contract.ts（中立工单契约渲染）
+  executor/queue.ts 执行者路由：工单指定 → 项目指定 → 标签 → 默认执行者
+  server/server.ts  node:http 路由表（exact/pattern，照抄 src/router/api-routes.ts 的写法）
+  client/http.ts    HttpCoreClient：走 HTTP 访问服务（transport = 'http'）
 ```
 
-**关键约束**：`engine/` 之外的模块都不直接写库，一律经 `Engine`（沿用「Engine 是唯一状态写入口」的既有约定，`src/core/engine.ts:113`）。
+**关键约束**：`engine.ts` 之外的模块都不直接写库，一律经 `Engine`（沿用「Engine 是唯一状态写入口」的既有约定）。
 
 ---
 
@@ -565,8 +550,8 @@ pattern(/^\/api\/core\/(.*)$/, 'PUT')  → coreProxy(ctx, 'PUT')
 |---|---|
 | `core.baseUrl` | 核心服务地址；留空 = 进程内本地模式 |
 | `core.token` | 服务 token（写入后只回 `tokenSet`，明文不回落盘回显） |
-| `core.mode` | `local` / `remote` |
-| `core.executorId` | 本机作为哪个执行者注册（配合 §8.2） |
+
+（实施时省掉了 `core.mode`：地址为空即本地内嵌，非空即远程 HTTP；执行者 id 由宿主按运行时自动取 `local-<runtimeId>`。）
 
 服务自己的配置（策略 / 路由 / 项目 / 绑定）不复制进宿主配置面板：
 面板的「核心服务」分组里放**只读摘要 + 跳转链接**（`GET /api/core/config/*` 代理后展示），
@@ -586,28 +571,32 @@ pattern(/^\/api\/core\/(.*)$/, 'PUT')  → coreProxy(ctx, 'PUT')
 | B. 决策者独立（**推荐**） | DecisionWorker 轮询服务领任务 | 服务零模型依赖；决策者可插拔（Python Agent / Orca BOT / LLM） | 决策与执行之间多一跳；决策者要能被服务看见 |
 | C. 决策者回调服务 | 服务 POST 决策者的 `/decide` | 同步、直观 | 要求决策者有稳定地址（内网/本机才方便） |
 
-**推荐 B**。理由：
+**第一轮落地：方案 A 的轻量版**（服务内置研判，但不带 Agent SDK）。
 
-1. 用户要的「内核非常干净、纯粹」——服务里一行模型 SDK 代码都没有，决策是可插拔的一段；
-2. 与执行者协议**同构**（都是轮询领活），心智模型统一；
-3. 复用现有 Pi 研判：把 `src/router/pi-decision-engine.ts` 包成一个 HTTP 端点即可，
-   研判的 prompt、工具白名单、审计日志（`~/.router-agent/logs/decisions.jsonl`）一行不改；
-4. 未来「Python Agent 当决策者」和「Python Agent 当执行者」是同一套协议的两种用法。
+1. `DecisionProvider` 是一个接口（`packages/core-service/src/decision/port.ts`），两个实现：
+   - `HeuristicDecisionProvider`（默认）：任务信号 + 权限判定，纯规则、零外部依赖、零延迟；
+   - `LlmDecisionProvider`：一次 OpenAI 兼容的 `/chat/completions` 调用，返回 JSON 结论；失败即 `unavailable`。
+2. **不做**多轮工具调用、不做 Agent SDK 编排、不引入 JEV 之类的外部闭环流程 ——
+   这类流程的复杂度换不来「内核干净」的收益，先用规则 + 一次模型调用覆盖主要场景。
+3. 将来要换成外置决策者（Python Agent / Orca BOT），只需再实现一个 `DecisionProvider` 客户端，
+   服务的其余部分不动 —— 决定「要不要接单、说什么」这件事始终留在服务里。
 
 **两阶段决策流程**（服务内）：
 
 ```text
-Gate（确定性，包在 packages/core/src/policy.ts）
+Gate（确定性，packages/core/src/policy.ts）
   ├─ ignore        → 丢弃，记 trigger:dropped
   ├─ reply-only    → 不开单，只回话
-  └─ explicit/infer → 进决策队列
-        └─ DecisionWorker 领走 → 回结论
+  └─ explicit/infer → 进研判
+        └─ DecisionProvider.decide() → 结论
               ├─ accept     → 建工单 + 路由执行者 + 生成契约 + Outbox(开单回执)
-              ├─ stop       → 只回话
+              ├─ reply      → 只回话
               ├─ ignore     → 丢弃
-              ├─ clarify    → 进澄清会话（服务侧 intake），聊清后回到本流程
               └─ unavailable→ 记 warn，按真实原因回话
 ```
+
+项目或分支没定时不硬开单：服务先追问（`dispatch:awaiting-target`），
+并把草稿存下来；下一条消息补齐项目后按草稿开单（`dispatch:draft-resolved`）。
 
 **注意**：现在的普通成员决策层（`packages/core/src/decision.ts`）是**规则 + 模型答案**分离的：
 spec 与 `routeVerdict` 是纯函数（留服务），模型给的概率答案是外部输入（走 DecisionWorker 或直接 provider）。
@@ -616,6 +605,13 @@ spec 与 `routeVerdict` 是纯函数（留服务），模型给的概率答案�
 ---
 
 ## 10. 分阶段落地
+
+> 状态（第一轮实施后）：阶段 0、1、2 已落地；阶段 3 未做。
+> 落点：`packages/core-service`（含 Store / Engine / 研判 / 路由 / HTTP 出口 / HTTP 客户端）、
+> `packages/core/src/protocol.ts`（契约）、`src/core-bridge/*`（三条桥接）、
+> `src/cli/core-serve.ts`（`ra core serve`）、`src/web/client/fields.ts`（「核心服务」配置组）、
+> `src/router/api-routes.ts`（`/api/core/*` 代理）。
+> 决策外置、独立发布与附件走服务存储都还没做。
 
 ### 阶段 0 · 契约先行（不改行为）
 
@@ -669,7 +665,7 @@ spec 与 `routeVerdict` 是纯函数（留服务），模型给的概率答案�
 ## 12. 明确不做的事
 
 - 不做「服务内置一个 Python Agent」——执行者是客户端，服务不内置任何执行实现。
-- 不做「服务内置 Pi」——决策者是客户端（§9 方案 B）。
+- 不做「服务内置 Agent SDK 编排」——研判只用规则 + 一次模型调用（§9）。
 - 不做跨机的工单锁/分布式事务——执行者用领单制 + 幂等键即可。
 - 不做面板的远程页面嵌入——面板只做代理与只读摘要，编辑留在服务侧。
 - 不改工单五阶段语义、不改 `ra report` 载荷格式（向后兼容即契约）。
