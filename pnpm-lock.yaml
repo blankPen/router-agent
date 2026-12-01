@@ -122,6 +122,9 @@ importers:
       '@router-agent/infra':
         specifier: 0.3.45
         version: link:../infra
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
 
   packages/event:
     dependencies:

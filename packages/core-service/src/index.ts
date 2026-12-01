@@ -17,3 +17,9 @@ export type { EffectHandler, EffectsProcessorOptions, OutboxSender, TickResult }
 export { attachmentsOf, attachmentManifest, withAttachmentManifest } from './attachments.js'
 export { REPLY_PREFERENCE_VALUES } from './memory.js'
 export type { MemoryChange, MemoryOwner, ReplyPreferenceKey, ReplyPreferences } from './memory.js'
+
+export { startCoreService } from './serve.js'
+export type { CoreServeHandle, CoreServeOptions } from './serve.js'
+export { createFileLogger } from './file-logger.js'
+export { runCoreCli, readCoreFile, serviceConfigOf, DEFAULT_CORE_HOST, DEFAULT_CORE_PORT, CORE_CONFIG_FILE } from './cli.js'
+export type { CoreCliIo, CoreFileConfig } from './cli.js'

@@ -1,19 +1,18 @@
-import { join } from 'node:path'
-import { Store } from '@router-agent/core-service/store/db.js'
-import { Engine } from '@router-agent/core-service/engine.js'
-import { CoreService } from '@router-agent/core-service/service.js'
-import { createCoreServer } from '@router-agent/core-service/server/server.js'
+import { startCoreService } from '@router-agent/core-service/serve.js'
 import type { ServiceConfig } from '@router-agent/core-service/config.js'
 import { defaultServiceConfig } from '@router-agent/core-service/config.js'
 import { loadConfig, policyOf, projectsForRuntime, type AppConfig } from '../config.js'
 import { createLogger, type CliIo } from './index.js'
-import { logLevelOf } from '../router/log-levels.js'
+import { logLevelOf } from '#core/events.js'
 
 /**
  * `ra core serve`：把核心服务单独跑起来。
  *
  * 服务只认工单与路由：消息从 HTTP 进、活从 HTTP 领、上报从 HTTP 回。
  * 通道与执行者都是它的客户端，谁在哪儿跑都不影响它。
+ *
+ * 装 `@router-agent/core-service` 之后可以直接用 `ra-core serve` 起同一个服务；
+ * 那条路径的配置来自服务自己的 `core.yaml`，这里则是从宿主配置折算。
  */
 
 export interface CoreServeOptions {
@@ -60,7 +59,6 @@ export async function cmdCoreServe(home: string, opts: CoreServeOptions, output:
     return 2
   }
 
-  const store = new Store(join(home, 'state.db'))
   const sink = (event: { event: string; [key: string]: unknown }): void => {
     const { event: name, ...extra } = event
     const level = logLevelOf(name)
@@ -68,26 +66,15 @@ export async function cmdCoreServe(home: string, opts: CoreServeOptions, output:
     else if (level === 'error') logger.error(name, extra)
     else logger.info(name, extra)
   }
-  const engine = new Engine({
-    store,
-    policy: policyOf(config),
-    onEvent: sink,
-  })
   const serviceConfig = serviceConfigOf(config)
-  const service = new CoreService({
-    store,
-    engine,
+  await startCoreService({
+    home,
     config: serviceConfig,
+    host,
+    port,
+    ...(token ? { token } : {}),
     logger,
     onEvent: sink,
-    publicBaseUrl: `http://${host}:${port}`,
-    workersDir: join(home, 'workers'),
-  })
-  const server = createCoreServer({ service, logger, ...(token ? { token } : {}) })
-
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, host, resolve)
   })
   logger.info('core:serve-started', {
     host,

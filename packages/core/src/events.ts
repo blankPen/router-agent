@@ -17,6 +17,24 @@ export function noopSink(_event: LogEvent): void {
   // 未注入日志实现时什么都不做
 }
 
+/** 失败类事件必须落到 warn/error，不能因为统一走 EventSink 就全记成 info。 */
+const LEVELS: Record<string, 'warn' | 'error'> = {
+  'outbox:failed': 'warn',
+  'effect:failed': 'warn',
+  'worker:lost': 'warn',
+  'idle:stale': 'warn',
+  'idle:transfer': 'warn',
+  'channel:not-registered': 'warn',
+  'feishu:card-fallback': 'warn',
+  'input:redeliver-giveup': 'warn',
+  'event:attempts-exceeded': 'error',
+}
+
+/** 事件名 → 日志级别；宿主与独立核心服务共用这一份。 */
+export function logLevelOf(event: string): 'info' | 'warn' | 'error' {
+  return LEVELS[event] ?? 'info'
+}
+
 /**
  * 日志类别：
  * - `message`：用户发来的消息，以及围绕这条消息的处理；

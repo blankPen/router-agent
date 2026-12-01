@@ -14,6 +14,9 @@
     "url": "https://github.com/blankPen/router-agent/issues"
   },
   "main": "./dist/index.js",
+  "bin": {
+    "ra-core": "./bin/ra-core.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -23,12 +26,14 @@
     "./*": "./dist/*"
   },
   "files": [
+    "bin",
     "dist"
   ],
   "types": "./dist/index.d.ts",
   "dependencies": {
     "@router-agent/core": "0.3.45",
-    "@router-agent/infra": "0.3.45"
+    "@router-agent/infra": "0.3.45",
+    "yaml": "2.8.1"
   },
   "publishConfig": {
     "access": "public",
