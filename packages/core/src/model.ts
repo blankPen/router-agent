@@ -66,9 +66,18 @@ export interface Trigger {
   /** 飞书 chat_id 或 GitHub owner/repo#number。 */
   chatId: string
   chatName: string
+  /** 中立会话（话题）id；跨通道通用，内核按它做扇出与关联。 */
+  conversationId?: string
   actorId: string
   actorName: string
   isBot: boolean
+  /**
+   * 通道侧解析出的授权级别。
+   *
+   * 内核不再自己查平台用户名册：通道最清楚谁有发言权，直接把结论带过来。
+   * 声明了就以它为准；没声明时回退到 Policy 的名单判定。
+   */
+  authority?: 'admin' | 'member'
   text: string
   addressed: AddressMode
   /**
@@ -128,6 +137,17 @@ export interface Ticket {
   repo: string
   /** 派工起始分支（worktree 的 base branch）；开单时必须明确。 */
   branch: string
+  /** 中立会话（话题）id；跨通道通用。 */
+  conversationId?: string
+  /** 归属项目；服务配置里的项目清单里的一项。 */
+  project?: string
+  /**
+   * 派工目标执行者。
+   *
+   * 与「在哪个项目上执行」正交：项目决定代码，执行者决定谁来跑。
+   * 服务按路由规则写入，执行者凭它领单。
+   */
+  executor?: { id: string; labels?: string[] }
   /** 开单消息里随附的原始附件（Router 已落盘），派工时透传给 Worker。 */
   attachments?: Attachment[]
   /**
@@ -168,6 +188,8 @@ export interface Assignment {
   id: string
   ticketId: string
   runtimeId: string
+  /** 执行者 id；服务侧派工与执行者领单都按它走。 */
+  executorId?: string
   handle: string
   workdir: string
   status: 'pending' | 'running' | 'ended'

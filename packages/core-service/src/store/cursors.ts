@@ -14,7 +14,7 @@
  * - 行为不变：读不到或解析失败一律按「没有水位」处理；
  * - 解析失败仍记 `cursor:invalid`，字段与原来一致。
  */
-import { errorMessage, type Logger } from '#infra/logger.js'
+import { errorMessage, type Logger } from '@router-agent/infra/logger.js'
 
 /** 游标底座：只要求 Store 的三个游标方法，方便单测用假实现。 */
 export interface CursorStore {

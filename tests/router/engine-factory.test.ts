@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createDecisionAgent } from '../../src/router/engine-factory.js'
 import type { ClassificationAudit } from '../../src/router/decision/agent.js'
 import { defaultConfig, type AppConfig } from '../../src/config.js'
-import { Store } from '../../src/store/db.js'
+import { Store } from '@router-agent/core-service/store/db.js'
 
 function recorder(): { logs: { level: string; message: string; extra?: Record<string, unknown> }[]; logger: Parameters<typeof createDecisionAgent>[0]['logger'] } {
   const logs: { level: string; message: string; extra?: Record<string, unknown> }[] = []

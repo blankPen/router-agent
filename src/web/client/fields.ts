@@ -65,7 +65,7 @@ export interface ConfigBlock {
   id: string
   title: string
   description?: string
-  render?: 'fields' | 'runtime' | 'projects' | 'specs' | 'custom' | 'events' | 'events-rules'
+  render?: 'fields' | 'runtime' | 'projects' | 'specs' | 'custom' | 'events' | 'events-rules' | 'core'
   fields: FieldDef[]
   /** 块自己管理的、不是普通字段的配置路径（如群列表）。 */
   paths?: string[]
@@ -323,6 +323,35 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: '可派工的项目。项目按运行时隔离，切换上方「Worker 运行时」即可编辑另一套。',
         render: 'projects',
         fields: [],
+      },
+    ],
+  },
+  {
+    id: 'core-service',
+    title: '核心服务',
+    description: '工单与路由的唯一真相源。留空表示服务跑在本机内嵌；填了地址就改走 HTTP。',
+    blocks: [
+      {
+        id: 'core-service',
+        title: '服务接入',
+        description: '服务自己的项目清单、会话绑定与执行者由服务持有；这里只负责怎么连它。',
+        render: 'core',
+        fields: [
+          {
+            path: 'core.baseUrl',
+            label: '服务地址',
+            kind: 'text',
+            placeholder: '留空 = 本机内嵌',
+            hint: '例如 http://127.0.0.1:8787；改了需要重启服务',
+          },
+          {
+            path: 'core.token',
+            label: '访问令牌',
+            kind: 'password',
+            placeholder: '留空 = 保持已配置的令牌',
+            hint: '服务开了鉴权时必填；只写入 config.yaml，保存后不回显',
+          },
+        ],
       },
     ],
   },

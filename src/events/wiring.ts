@@ -5,8 +5,8 @@
  * 模型没配时降级成规则判定，事件仍然能被处理，不会整条链路停摆。
  */
 import type { AppConfig } from '../config.js'
-import type { Store } from '../store/db.js'
-import type { Engine } from '../core/engine.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
+import type { Engine } from '@router-agent/core-service/engine.js'
 import type { ChatClient } from '#infra/chat.js'
 import { createChatClient } from '#infra/chat.js'
 import { JevClient } from '#infra/decision/jev-client.js'

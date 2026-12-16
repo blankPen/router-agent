@@ -6,9 +6,11 @@ import type { ChannelAdapter } from './port.js'
 /**
  * 入库端口：通道包只要求「能把 Trigger 落库」，不依赖宿主 Engine 的具体实现。
  * `false` 表示重复投递（已被去重）。
+ *
+ * 允许返回 Promise：消息也可以投给远端的核心服务，那条路本来就是异步的。
  */
 export interface IngressSink {
-  ingest(trigger: Trigger): boolean
+  ingest(trigger: Trigger): boolean | Promise<boolean>
 }
 
 /** 回执存储端口：只读写「消息 → 回执句柄」这一条最小信息。 */
@@ -77,7 +79,7 @@ export class ChannelIngress {
 
     void (async () => {
       const trigger = this.adapter.enrich ? await this.adapter.enrich(base) : base
-      const stored = this.engine.ingest(trigger)
+      const stored = await this.engine.ingest(trigger)
       if (!stored) {
         // 重放 / 重复投递：消息已入库但被去重，日志里说清楚，避免误判成「消息丢了」。
         this.logger.info('trigger:duplicate', {

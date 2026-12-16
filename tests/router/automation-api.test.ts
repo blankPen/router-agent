@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { Store } from '../../src/store/db.js'
-import { Engine } from '../../src/core/engine.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { Engine } from '@router-agent/core-service/engine.js'
 import { createApiServer, type ApiServer, type AutomationApiPort } from '../../src/router/api.js'
 import { defaultConfig, policyOf, type AppConfig } from '../../src/config.js'
 

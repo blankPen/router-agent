@@ -93,7 +93,8 @@ export function admitsByScope(scope: ChatScope, isAdmin: boolean, addressed: boo
 export function gate(trigger: Trigger, policy: Policy): GateResult {
   const addressed = trigger.addressed !== 'none'
   const scope = scopeOf(policy, trigger.chatId)
-  const listed = effectiveAdmins(policy, trigger.chatId).includes(trigger.actorId)
+  // 通道声明了权限就以它为准（通道最清楚谁有发言权）；没声明才查名单。
+  const listed = trigger.authority ? trigger.authority === 'admin' : effectiveAdmins(policy, trigger.chatId).includes(trigger.actorId)
 
   if (trigger.isBot) {
     // 机器人永远不能构成显式请求：要么被列入 bots 成为推断候选，要么直接忽略。

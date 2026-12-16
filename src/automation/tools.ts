@@ -9,8 +9,8 @@
  * 需要凭据的动作由 handler 内部复用现有配置去取。
  */
 import type { AutomationTool, AutomationToolScope, AutomationToolRegistry } from '#core/automation.js'
-import type { Store } from '../store/db.js'
-import type { Engine } from '../core/engine.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
+import type { Engine } from '@router-agent/core-service/engine.js'
 
 /** 工具调用限流：同一自动化任务在时间窗内最多调用多少次。 */
 export interface AutomationRateLimit {

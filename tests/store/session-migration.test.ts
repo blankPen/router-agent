@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Store, SESSION_KEY_MIGRATION_ID } from '../../src/store/db.js'
+import { Store, SESSION_KEY_MIGRATION_ID } from '@router-agent/core-service/store/db.js'
 
 function store(): Store {
   return new Store(':memory:')

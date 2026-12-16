@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { logLevelOf } from '../../src/router/log-levels.js'
+import { logLevelOf } from '@router-agent/core/events.js'
 
 describe('日志事件级别', () => {
   it('投递失败按 warn 记录，成功仍是 info', () => {

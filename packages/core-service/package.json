@@ -1,0 +1,42 @@
+{
+  "name": "@router-agent/core-service",
+  "version": "0.3.45",
+  "type": "module",
+  "description": "核心服务：工单编排内核（纯 HTTP，与通道 / 执行器完全解耦）",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blankPen/router-agent.git",
+    "directory": "packages/core-service"
+  },
+  "homepage": "https://github.com/blankPen/router-agent#readme",
+  "bugs": {
+    "url": "https://github.com/blankPen/router-agent/issues"
+  },
+  "main": "./dist/index.js",
+  "bin": {
+    "ra-core": "./bin/ra-core.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./*.js": "./dist/*.js",
+    "./*": "./dist/*"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@router-agent/core": "0.3.45",
+    "@router-agent/infra": "0.3.45",
+    "yaml": "2.8.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

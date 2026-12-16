@@ -27,6 +27,8 @@
       "#event/*": ["packages/event/src/*"],
       "@router-agent/core": ["packages/core/src/index.ts"],
       "@router-agent/core/*": ["packages/core/src/*"],
+      "@router-agent/core-service": ["packages/core-service/src/index.ts"],
+      "@router-agent/core-service/*": ["packages/core-service/src/*"],
       "@router-agent/infra": ["packages/infra/src/index.ts"],
       "@router-agent/infra/*": ["packages/infra/src/*"],
       "@router-agent/runtime": ["packages/runtime/src/index.ts"],

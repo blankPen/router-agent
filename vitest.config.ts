@@ -13,6 +13,7 @@ const alias = {
   '#channel': resolve(import.meta.dirname, 'packages/channel/src'),
   '#event': resolve(import.meta.dirname, 'packages/event/src'),
   '@router-agent/core': resolve(import.meta.dirname, 'packages/core/src'),
+  '@router-agent/core-service': resolve(import.meta.dirname, 'packages/core-service/src'),
   '@router-agent/infra': resolve(import.meta.dirname, 'packages/infra/src'),
   '@router-agent/runtime': resolve(import.meta.dirname, 'packages/runtime/src'),
   '@router-agent/runtime-orca': resolve(import.meta.dirname, 'packages/runtime-orca/src'),

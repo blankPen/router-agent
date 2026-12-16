@@ -221,4 +221,20 @@ describe('ra reply v2', () => {
     const file = JSON.parse(readFileSync(join(home, 'workers', 'tk_1', 'state.json'), 'utf8'))
     expect(file.reply_payload.blocks[0]).toEqual({ type: 'markdown', text: '正文' })
   })
+
+  it('配了核心服务地址时上报直接发给核心服务', async () => {
+    const calls: { url: string; init: RequestInit }[] = []
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init! })
+      return new Response(JSON.stringify({ ok: true, turn: 1 }), { status: 201 })
+    }) as typeof fetch
+    const deps = { ...makeDeps('/tmp/ra-reply-none', fetchImpl), coreUrl: 'http://127.0.0.1:8787', coreToken: 'core-secret' }
+
+    const code = await runReply(deps, { ticket: 'tk_1', state: 'ready', summary: '好了' })
+
+    expect(code).toBe(0)
+    expect(calls[0]!.url).toBe('http://127.0.0.1:8787/v1/reports')
+    const headers = calls[0]!.init.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer core-secret')
+  })
 })

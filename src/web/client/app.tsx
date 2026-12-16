@@ -75,6 +75,7 @@ import { EventSourcesConfig } from './events-config.js'
 import { EventRulesConfig } from './event-rules.js'
 import { eventSourceFields, eventSourcePathsIn, type SourceMeta } from './event-sources.js'
 import { SpecsEditor } from './specs-editor.js'
+import { CoreServiceSummary } from './core-service.js'
 import {
   mergeRuntimeChoices,
   runtimeDisplayName,
@@ -1619,6 +1620,26 @@ function ConfigView({ restarting, onRestart, onDirtyChange, focusSection, onFocu
         )
       }
       if (block.render === 'specs') return <SpecsEditor />
+      if (block.render === 'core') {
+        // 核心服务：上面是只读摘要，下面才是「怎么连服务」的两个字段。
+        return (
+          <>
+            <CoreServiceSummary />
+            <div className="settings-rows">
+              {block.fields.map(field => (
+                <FieldRow
+                  key={field.path}
+                  field={field}
+                  value={getByPath(draft, field.path)}
+                  defaultValue={getByPath(defaults, field.path)}
+                  error={errors.get(field.path)}
+                  onChange={value => setField(field.path, value)}
+                />
+              ))}
+            </div>
+          </>
+        )
+      }
       if (block.render === 'events') {
         return (
           <EventSourcesConfig
@@ -1677,7 +1698,7 @@ function ConfigView({ restarting, onRestart, onDirtyChange, focusSection, onFocu
     <>
       <PageHead
         title="配置"
-        subtitle="按「LLM Provider → 决策层 → 运行时 → 渠道 → 项目 → 消息准入 → 其他设置」分层配置。策略项立即生效，其余配置在重启服务后生效。"
+        subtitle="按「LLM Provider → 决策层 → 运行时 → 渠道 → 项目 → 核心服务 → 消息准入 → 其他设置」分层配置。策略项立即生效，其余配置在重启服务后生效。"
         actions={
           <>
             <button className="btn tiny" onClick={requestRestart} disabled={restarting} title="重启 ra 服务，当前页面不会刷新">

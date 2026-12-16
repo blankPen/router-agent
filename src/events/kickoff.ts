@@ -5,7 +5,7 @@
  * 拿不到接收人、私聊不可用或发送失败都只降级为群通知，绝不能中断派工。
  */
 import type { AppConfig } from '../config.js'
-import type { Store } from '../store/db.js'
+import type { Store } from '@router-agent/core-service/store/db.js'
 import { DEFAULT_CHANNEL_ID } from '#channel/port.js'
 import type { ChannelRegistry } from '#channel/registry.js'
 import type { Ticket } from '#core/model.js'

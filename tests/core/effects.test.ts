@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Store } from '../../src/store/db.js'
-import { EffectsProcessor } from '../../src/core/effects.js'
+import { Store } from '@router-agent/core-service/store/db.js'
+import { EffectsProcessor } from '@router-agent/core-service/effects.js'
 
 class FakeSender {
   sent: string[] = []

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli, type CliIo } from '../src/cli/index.js'
-import { Store } from '../src/store/db.js'
+import { Store } from '@router-agent/core-service/store/db.js'
 
 function home(): string {
   return mkdtempSync(join(tmpdir(), 'ra-migrate-'))

@@ -5,6 +5,84 @@
  * 这里只放适配器真正需要的、稳定的字段形状，AppConfig 结构上天然兼容。
  */
 
+import type { Policy } from './policy.js'
+
+/** 项目清单：一个项目 = 一个仓库 + 默认起始分支。 */
+export interface ProjectConfig {
+  name: string
+  /** 源仓库绝对路径；执行者据此建工作副本。 */
+  repo: string
+  /** 默认起始分支。 */
+  baseBranch: string
+  /** 优先交给哪个执行者。 */
+  executorId?: string
+  /** 或者交给带这些标签的执行者（按注册顺序取第一个匹配的）。 */
+  executorLabels?: string[]
+}
+
+/** 会话绑定：某个会话默认在哪个项目上干活。 */
+export interface BindingConfig {
+  /** 中立会话（话题）id。 */
+  conversationId: string
+  project: string
+  /** 覆盖项目的默认起始分支。 */
+  baseBranch?: string
+}
+
+/** 路由规则：项目没指定执行者时的兜底。 */
+export interface RoutingConfig {
+  defaultExecutorId?: string
+  /** 同时在办多少张工单；超出后新工单排队。 */
+  maxConcurrency?: number
+}
+
+/** 可选的模型接入：用来生成研判结论与给用户的回复。 */
+export interface LlmConfig {
+  baseUrl: string
+  apiKey?: string
+  model: string
+  /** 单次请求超时（毫秒）。 */
+  timeoutMs?: number
+}
+
+/** 核心服务的配置视图。 */
+export interface ServiceConfig {
+  /** 准入与授权策略。 */
+  policy: Policy
+  routing: RoutingConfig
+  projects: ProjectConfig[]
+  bindings: BindingConfig[]
+  llm?: LlmConfig
+}
+
+/** 没有配置时的默认策略：接单但不自动合入，观察模式。 */
+export function defaultServiceConfig(): ServiceConfig {
+  return {
+    policy: { version: 'default', acceptMode: 'auto', maxWorkers: 4, allowed: [], bots: [] },
+    routing: {},
+    projects: [],
+    bindings: [],
+  }
+}
+
+/** 按名字找项目。 */
+export function findProject(config: Pick<ServiceConfig, 'projects'>, name: string): ProjectConfig | undefined {
+  return config.projects.find(project => project.name === name)
+}
+
+/** 某个会话绑定的项目。 */
+export function boundProject(
+  projects: ProjectConfig[],
+  bindings: BindingConfig[],
+  conversationId: string,
+): { project: ProjectConfig; baseBranch?: string } | undefined {
+  const binding = bindings.find(item => item.conversationId === conversationId)
+  if (!binding) return undefined
+  const project = findProject({ projects }, binding.project)
+  if (!project) return undefined
+  return { project, ...(binding.baseBranch ? { baseBranch: binding.baseBranch } : {}) }
+}
+
 /** 群级准入配置：适配器只关心「哪些群、消息范围是什么、名单是谁」。 */
 export interface ChatAdmissionSettings {
   chat: string

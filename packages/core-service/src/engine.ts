@@ -1,9 +1,9 @@
-import type { Store } from '../store/db.js'
+import type { Store } from './store/db.js'
 import { createHash } from 'node:crypto'
 import { attachmentsOf, withAttachmentManifest } from './attachments.js'
-import { negotiateAcceptance, type Policy, type Acceptance } from '#core/policy.js'
-import { computeStage } from '#core/stage.js'
-import { messageContext, noopSink, preview, type EventSink } from '#core/events.js'
+import { negotiateAcceptance, type Policy, type Acceptance } from '@router-agent/core/policy.js'
+import { computeStage } from '@router-agent/core/stage.js'
+import { messageContext, noopSink, preview, type EventSink } from '@router-agent/core/events.js'
 import type { MemoryChange, MemoryOwner } from './memory.js'
 import type {
   Assignment,
@@ -18,7 +18,7 @@ import type {
   Strength,
   Ticket,
   Trigger,
-} from '#core/model.js'
+} from '@router-agent/core/model.js'
 
 export interface Clock {
   now(): string
@@ -310,13 +310,14 @@ export class Engine {
     return trigger.id
   }
 
-  startAssignment(ticketId: string, opts: { runtimeId: string; handle: string; workdir: string }): Assignment {
+  startAssignment(ticketId: string, opts: { runtimeId: string; handle: string; workdir: string; executorId?: string }): Assignment {
     this.requireTicket(ticketId)
     const now = this.clock.now()
     const assignment: Assignment = {
       id: this.ids.next('as'),
       ticketId,
       runtimeId: opts.runtimeId,
+      ...(opts.executorId ? { executorId: opts.executorId } : {}),
       handle: opts.handle,
       workdir: opts.workdir,
       status: 'pending',

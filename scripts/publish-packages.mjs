@@ -18,6 +18,7 @@ const version = rootPkg.version
 /** 发布顺序：先 SDK，再插件，最后根包。 */
 export const PUBLISH_ORDER = [
   'core',
+  'core-service',
   'infra',
   'runtime',
   'channel',

@@ -60,6 +60,15 @@ describe('确定性 Gate', () => {
     expect(gate(trigger({ actorId: 'ou_bob', addressed: 'none' }), policy)).toEqual({ action: 'ignore', reason: 'admission:not-addressed' })
   })
 
+  it('通道侧声明的管理员不受名单限制', () => {
+    // 通道已经知道谁有发言权，内核不再自己查平台用户名册。
+    expect(gate(trigger({ actorId: 'ou_bob', authority: 'admin' }), policy)).toEqual({ action: 'explicit', strength: 'explicit' })
+  })
+
+  it('通道侧声明的普通成员不获得管理员权限', () => {
+    expect(gate(trigger({ actorId: 'ou_alice', authority: 'member' }), policy)).toEqual({ action: 'infer', strength: 'inferred' })
+  })
+
   it('私聊不构成显式授权：进入研判（设计文档 2.3）', () => {
     expect(gate(trigger({ addressed: 'direct' }), policy)).toEqual({ action: 'infer', strength: 'inferred' })
     expect(gate(trigger({ addressed: 'direct' }), { ...policy, acceptMode: 'off' })).toEqual({ action: 'reply-only', strength: 'inferred', reason: 'accept-mode:off' })
